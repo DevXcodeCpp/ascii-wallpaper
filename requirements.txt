@@ -1,0 +1,5 @@
+# Python-зависимости, которые ставятся через pip.
+# PyGObject (python3-gi), GTK4 и pycairo в дистрибутивах Linux ставятся
+# системным пакетным менеджером — см. README.
+numpy>=1.24
+Pillow>=10.0

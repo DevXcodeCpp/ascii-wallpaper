@@ -1,0 +1,291 @@
+"""Прототип слоя обоев: окно-рабочий стол поверх статичной картинки.
+
+Окно получает X11-подсказки `_NET_WM_WINDOW_TYPE_DESKTOP`, живёт под всеми
+обычными окнами, но под иконками рабочего стола DING, и не перехватывает
+клики (пустая input-форма). Настройки обоев GNOME не меняются: выключили
+процесс — вернулась обычная картинка.
+
+Управление из терминала:
+    kill -USR1 <pid>   включить/выключить «сквозные» клики
+    kill -USR2 <pid>   пауза/продолжить рендер
+    kill -TERM <pid>   выйти
+"""
+
+from __future__ import annotations
+
+import os
+import signal
+import sys
+
+from gi.repository import Gdk, GdkX11, Gio, GLib, Gtk
+
+from .. import power, x11desk
+from ..pipeline import Pipeline
+from ..settings import CONFIG_FILE, Settings
+from .preview import Preview
+
+
+def _screen_bbox() -> tuple[int, int, int, int]:
+    """Общий прямоугольник всех мониторов (x, y, w, h)."""
+    display = Gdk.Display.get_default()
+    fallback = (0, 0, 1920, 1080)
+    if display is None:
+        return fallback
+    monitors = display.get_monitors()
+    n = monitors.get_n_items()
+    if not n:
+        return fallback
+    x0 = y0 = 10 ** 6
+    x1 = y1 = -10 ** 6
+    for i in range(n):
+        mon = monitors.get_item(i)
+        geo = mon.get_geometry()
+        x0 = min(x0, geo.x)
+        y0 = min(y0, geo.y)
+        x1 = max(x1, geo.x + geo.width)
+        y1 = max(y1, geo.y + geo.height)
+    if x1 <= x0 or y1 <= y0:
+        return fallback
+    return x0, y0, x1 - x0, y1 - y0
+
+
+def _target_geometry() -> tuple[int, int, int, int]:
+    """Куда цеплять окно обоев: рабочая область внутри общего экрана."""
+    sx, sy, sw, sh = _screen_bbox()
+    wa = x11desk.work_area()
+    if wa:
+        wx, wy, ww, wh = wa
+        x0, y0 = max(sx, wx), max(sy, wy)
+        x1, y1 = min(sx + sw, wx + ww), min(sy + sh, wy + wh)
+        if x1 > x0 and y1 > y0:
+            return x0, y0, x1 - x0, y1 - y0
+    return sx, sy, sw, sh
+
+
+def _surface_xid(window: Gtk.Window) -> int:
+    surface = window.get_surface()
+    if surface is None or not isinstance(surface, GdkX11.X11Surface):
+        return 0
+    try:
+        return int(GdkX11.X11Surface.get_xid(surface))
+    except Exception:
+        return 0
+
+
+class WallpaperWindow(Gtk.ApplicationWindow):
+    def __init__(self, app: Gtk.Application, settings: Settings,
+                 click_through: bool = True, config_path=None,
+                 show_status: bool = False):
+        super().__init__(application=app, title="ASCII-обои")
+        self.settings = settings
+        self.pipeline = Pipeline(settings)
+        self.show_status = show_status
+        self._config_path = config_path
+        self._cfg_mtime = 0.0
+        if config_path is not None:
+            try:
+                self._cfg_mtime = config_path.stat().st_mtime
+            except OSError:
+                self._cfg_mtime = 0.0
+        self.set_decorated(False)
+        self.set_resizable(False)
+
+        self._geo = _target_geometry()
+        self.set_default_size(max(320, self._geo[2]), max(200, self._geo[3]))
+        self.view = Preview(self.pipeline, cover=True)
+        self.set_child(self.view)
+
+        self._xid = 0
+        self._click_through = click_through
+        self._tick_id = 0
+        self._guard_id = 0
+        self._cfg_id = 0
+        self._cover_id = 0
+        self._covered = False
+        self._user_paused = False
+        self._closing = False
+
+    # ------------------------------------------------------------------
+    def start(self) -> bool:
+        """Создать X-окно, повесить подсказки и показать его."""
+        self.realize()
+        xid = _surface_xid(self)
+        if not xid:
+            print("Не удалось получить XID окна", file=sys.stderr)
+            return False
+        self._xid = xid
+
+        ok = x11desk.set_desktop_window(xid)
+        x, y, w, h = self._geo
+        print(f"desktop-окно: xid=0x{xid:x}  экран={w}x{h}  подсказки={'да' if ok else 'нет'}",
+              flush=True)
+        print(f"питание: {power.describe()}", flush=True)
+        self.present()
+
+        GLib.timeout_add(120, self._after_map)
+        return True
+
+    def _after_map(self) -> bool:
+        xid = _surface_xid(self) or self._xid
+        self._xid = xid
+        # WM_HINTS GTK выставляет при показе — перекрываем уже после map.
+        x11desk.set_desktop_window(xid)
+        x11desk.set_focusable(xid, False)
+        x11desk.set_click_through(xid, self._click_through)
+        x11desk.move_resize(xid, *self._geo)
+        print(f"клики сквозь окно: {'да' if self._click_through else 'нет'}",
+              flush=True)
+        self._tick_id = GLib.timeout_add(16, self._tick)
+        self._guard_id = GLib.timeout_add_seconds(2, self._guard_geometry)
+        self._cover_id = GLib.timeout_add_seconds(3, self._check_covered)
+        if self._config_path is not None:
+            self._cfg_id = GLib.timeout_add(1000, self._watch_config)
+        return False
+
+    # ------------------------------------------------------------------
+    def _watch_config(self) -> bool:
+        """GUI пишет config.json — подхватываем изменения на лету."""
+        if self._closing or self._config_path is None:
+            return False
+        try:
+            mtime = self._config_path.stat().st_mtime
+        except OSError:
+            return True
+        if mtime == self._cfg_mtime:
+            return True
+        self._cfg_mtime = mtime
+        try:
+            fresh = Settings.load(self._config_path)
+        except Exception:
+            return True
+        fresh.status = self.show_status
+        self.settings = fresh
+        self.pipeline.configure(fresh)
+        print("настройки обновлены из config.json", flush=True)
+        return True
+
+    # ------------------------------------------------------------------
+    def _tick(self) -> bool:
+        if self._closing:
+            return False
+        self.view.refresh()
+        return True
+
+    def _guard_geometry(self) -> bool:
+        """Держим окно в рабочей области: панель/док могут менять её на лету."""
+        if self._closing:
+            return False
+        target = _target_geometry()
+        if target != self._geo:
+            self._geo = target
+            x11desk.move_resize(self._xid, *target)
+            print(f"рабочая область изменилась: {target[2]}x{target[3]}+{target[0]}+{target[1]}",
+                  flush=True)
+            return True
+        geo = x11desk.get_geometry(self._xid)
+        if geo is None:
+            return True
+        x, y, w, h = geo
+        tx, ty, tw, th = target
+        if (w, h) != (tw, th) or (x, y) != (tx, ty):
+            x11desk.move_resize(self._xid, tx, ty, tw, th)
+            print(f"геометрия дотянута: {w}x{h} -> {tw}x{th}", flush=True)
+        if os.environ.get("ASCII_WALL_DEBUG"):
+            st = self.pipeline.status()
+            print(f"render {st['fps']:.1f} fps  {st['cols']}x{st['rows']}  "
+                  f"pos {st['position']:.1f}s  {st['error'] or ''}".rstrip(), flush=True)
+        return True
+
+    # ------------------------------------------------------------------
+    def _toggle_click_through(self) -> bool:
+        self._click_through = not self._click_through
+        x11desk.set_click_through(self._xid, self._click_through)
+        print(f"клики сквозь окно: {'да' if self._click_through else 'нет'}",
+              flush=True)
+        return True
+
+    def _toggle_pause(self) -> bool:
+        self._user_paused = not self._user_paused
+        self._sync_playing()
+        print("рендер:", "на паузе" if self._user_paused else "продолжен", flush=True)
+        return True
+
+    def _sync_playing(self) -> None:
+        playing = not self._user_paused and not self._covered
+        self.pipeline.set_playing(playing)
+
+    def _check_covered(self) -> bool:
+        """Окно на весь экран => обои не видны, рендер можно остановить."""
+        if self._closing:
+            return False
+        covered = x11desk.covered_by_window(self._xid)
+        if covered != self._covered:
+            self._covered = covered
+            self._sync_playing()
+            print("обои скрыты окном" if covered else "обои снова видны", flush=True)
+        return True
+
+    def _quit(self) -> bool:
+        self.shutdown()
+        app = self.get_application()
+        if app is not None:
+            app.quit()
+        return False
+
+    def shutdown(self) -> None:
+        if self._closing:
+            return
+        self._closing = True
+        for sid in (self._tick_id, self._guard_id, self._cfg_id, self._cover_id):
+            if sid:
+                GLib.source_remove(sid)
+        self._tick_id = self._guard_id = self._cfg_id = self._cover_id = 0
+        try:
+            self.pipeline.close()
+        except Exception:
+            pass
+
+    def on_close_request(self, *_args) -> bool:
+        self.shutdown()
+        return False
+
+
+class DesktopApp(Gtk.Application):
+    def __init__(self, settings: Settings, click_through: bool = True,
+                 config_path=None, show_status: bool = False):
+        super().__init__(application_id="io.github.ascii_wall.desktop",
+                         flags=Gio.ApplicationFlags.NON_UNIQUE)
+        self.settings = settings
+        self.click_through = click_through
+        self.config_path = config_path
+        self.show_status = show_status
+        self.win: WallpaperWindow | None = None
+
+    def do_activate(self) -> None:  # noqa: N802
+        if self.win is None:
+            self.win = WallpaperWindow(
+                self, self.settings, self.click_through,
+                config_path=self.config_path, show_status=self.show_status)
+            self.win.connect("close-request", self.win.on_close_request)
+            if not self.win.start():
+                self.quit()
+                return
+            for sig, cb in ((signal.SIGUSR1, self.win._toggle_click_through),
+                            (signal.SIGUSR2, self.win._toggle_pause),
+                            (signal.SIGTERM, self.win._quit),
+                            (signal.SIGINT, self.win._quit)):
+                GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, cb)
+        else:
+            self.win.present()
+
+
+def run_desktop(settings: Settings, click_through: bool = True,
+                show_status: bool = False, config_path=None) -> int:
+    if not x11desk.available():
+        print("Режим обоев работает только в X11-сессии.", file=sys.stderr)
+        return 3
+    # Строка статуса нужна в окне приложения, но не на обоях.
+    settings.status = bool(show_status)
+    app = DesktopApp(settings, click_through, config_path or CONFIG_FILE,
+                     show_status)
+    return app.run([])

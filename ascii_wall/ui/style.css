@@ -1,0 +1,127 @@
+/* Тёмная тема приложения */
+
+window {
+  background: #0a0c0f;
+  color: #e6edf3;
+}
+
+headerbar {
+  background: #11141a;
+  box-shadow: none;
+  border-bottom: 1px solid #1e242d;
+  min-height: 46px;
+}
+
+headerbar .title {
+  font-weight: 700;
+  letter-spacing: 0.4px;
+}
+
+headerbar button {
+  border-radius: 8px;
+}
+
+.preview-wrap {
+  background: #000;
+}
+
+.preview {
+  background: #000;
+}
+
+.side {
+  background: #0e1116;
+  border-left: 1px solid #1e242d;
+}
+
+.side button.flat {
+  background: #151b23;
+  border: 1px solid #232c38;
+  color: #d6e2ee;
+  border-radius: 8px;
+  padding: 4px 8px;
+}
+
+.side button.flat:hover {
+  background: #1c2531;
+  border-color: #33414f;
+}
+
+.playbar {
+  background: #11141a;
+  border-top: 1px solid #1e242d;
+  padding: 6px 10px;
+}
+
+.section {
+  border-bottom: 1px solid #1a1f27;
+}
+
+.section > title {
+  padding: 10px 8px;
+  font-weight: 600;
+  color: #dfe7f0;
+}
+
+.row-label {
+  color: #b9c3cf;
+  font-size: 12px;
+}
+
+.hint {
+  color: #6f7a88;
+  font-size: 11px;
+}
+
+.value {
+  color: #8ab4f8;
+  font-family: "DejaVu Sans Mono", monospace;
+  font-size: 11px;
+}
+
+.panel-title {
+  font-weight: 700;
+  font-size: 13px;
+  color: #aab6c4;
+  letter-spacing: 0.6px;
+}
+
+.drop-hint {
+  color: #4e5966;
+  font-size: 16px;
+}
+
+.toast {
+  background: rgba(24, 32, 43, 0.94);
+  border: 1px solid #2a3542;
+  border-radius: 10px;
+  padding: 8px 14px;
+  color: #dbe6f2;
+}
+
+.error {
+  color: #ff9b9b;
+}
+
+.dim {
+  color: #7d8794;
+}
+
+.infobar {
+  background: #16202b;
+  border-bottom: 1px solid #22303f;
+  padding: 6px 12px;
+  color: #a9c4dd;
+}
+
+button.flat:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+scale trough {
+  min-height: 4px;
+}
+
+.dialog {
+  background: #10141a;
+}

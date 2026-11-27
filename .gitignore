@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Тесты и инструменты
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Сборки и логи
+build/
+dist/
+*.log
+
+# ОС и редакторы
+.DS_Store
+*.swp
+*~
+.idea/
+.vscode/
