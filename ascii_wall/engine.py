@@ -17,6 +17,7 @@ from __future__ import annotations
 import os
 import time
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from typing import Any, Optional
 
 import numpy as np
@@ -43,7 +44,9 @@ def _pool() -> ThreadPoolExecutor:
 # ---------------------------------------------------------------------------
 # вспомогательное
 # ---------------------------------------------------------------------------
+@lru_cache(maxsize=128)
 def _hex_rgb(value: str) -> np.ndarray:
+    """Разобрать #rrggbb один раз: цвета берутся из настроек на каждом кадре."""
     value = (value or "#000000").strip().lstrip("#")
     if len(value) == 3:
         value = "".join(c * 2 for c in value)

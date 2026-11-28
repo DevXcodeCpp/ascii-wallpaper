@@ -47,6 +47,30 @@ class PowerPolicyTest(unittest.TestCase):
         self.assertFalse(capped)
         self.assertIs(effective, s)
 
+    def test_disabled_in_settings(self):
+        s = Settings(fps=30, canvas_w=1920, canvas_h=1080,
+                     battery_saver=False)
+        with mock.patch.object(power, "on_battery", return_value=True), \
+                mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("ASCII_WALL_NO_POWER_LIMIT", None)
+            effective, capped = power.limited(s)
+        self.assertFalse(capped)
+        self.assertIs(effective, s)
+        self.assertEqual(effective.canvas_w, 1920)
+        self.assertEqual(effective.fps, 30)
+        self.assertIn("выключена", power.describe(s))
+
+    def test_power_state_cached(self):
+        power.clear_cache()
+        with mock.patch.object(power, "_read_power_state",
+                               side_effect=[True, False]) as read:
+            self.assertTrue(power.on_battery())
+            self.assertTrue(power.on_battery())   # из кэша
+            self.assertEqual(read.call_count, 1)
+            power.clear_cache()
+            self.assertFalse(power.on_battery())  # перечитали
+            self.assertEqual(read.call_count, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -8,6 +8,8 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -18,6 +20,7 @@ from . import fonts
 _BLOCK_CHARS = set("█▓▒░▀▄▌▐▁▂▃▄▅▆▇")
 
 
+@lru_cache(maxsize=32)
 def _load_font(path: str, px: int) -> ImageFont.FreeTypeFont:
     """Загрузить шрифт с базовым раскладчиком.
 

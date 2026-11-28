@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import os
+import time
 from pathlib import Path
 
 from .settings import Settings
@@ -22,14 +23,24 @@ BATTERY_FPS = 12
 
 _SUPPLY = Path("/sys/class/power_supply")
 
+# /sys читается несколько раз в секунду (GUI + слой обоев), а состояние
+# питания меняется гораздо реже. Двух секунд достаточно, чтобы реакция
+# на смену источника оставалась мгновенной.
+_CACHE_TTL = 2.0
+_cache_at = 0.0
+_cache_value: bool | None = None
 
-def enabled() -> bool:
-    """Пользователь может отключить ограничения переменной окружения."""
-    return not os.environ.get("ASCII_WALL_NO_POWER_LIMIT")
+
+def enabled(settings: Settings | None = None) -> bool:
+    """Пользователь может отключить ограничения в настройках или env."""
+    if os.environ.get("ASCII_WALL_NO_POWER_LIMIT"):
+        return False
+    if settings is not None and not settings.battery_saver:
+        return False
+    return True
 
 
-def on_battery() -> bool | None:
-    """True — батарея, False — сеть, None — не понять."""
+def _read_power_state() -> bool | None:
     try:
         supplies = list(_SUPPLY.iterdir())
     except OSError:
@@ -61,9 +72,27 @@ def on_battery() -> bool | None:
     return None
 
 
+def clear_cache() -> None:
+    """Сбросить кэш (тесты, ручное переключение источника)."""
+    global _cache_at, _cache_value
+    _cache_at = 0.0
+    _cache_value = None
+
+
+def on_battery() -> bool | None:
+    """True — батарея, False — сеть, None — не понять (с кэшем на 2 с)."""
+    global _cache_at, _cache_value
+    now = time.monotonic()
+    if _cache_at and now - _cache_at < _CACHE_TTL:
+        return _cache_value
+    _cache_value = _read_power_state()
+    _cache_at = now
+    return _cache_value
+
+
 def limited(settings: Settings) -> tuple[Settings, bool]:
     """Настройки с учётом питания и признак «ограничения включены»."""
-    if not enabled() or on_battery() is not True:
+    if not enabled(settings) or on_battery() is not True:
         return settings, False
     s = settings.copy()
     capped = False
@@ -79,9 +108,11 @@ def limited(settings: Settings) -> tuple[Settings, bool]:
     return s, capped
 
 
-def describe() -> str:
+def describe(settings: Settings | None = None) -> str:
     """Короткая строка для интерфейса."""
     state = on_battery()
+    if settings is not None and not settings.battery_saver:
+        return "Оптимизация от батареи выключена"
     if state is True:
         return f"Батарея: до {BATTERY_CANVAS_W}×{BATTERY_CANVAS_H}, {BATTERY_FPS} fps"
     if state is False:

@@ -369,9 +369,19 @@ class MainWindow(Gtk.ApplicationWindow):
         self.autostart_chk.connect("toggled", self._on_autostart_toggled)
         box.append(self.autostart_chk)
 
+        box.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+
+        self.battery_chk = Gtk.CheckButton(label="Оптимизация от батареи")
+        self.battery_chk.set_active(self.settings.battery_saver)
+        self.battery_chk.set_tooltip_text(
+            "На аккумуляторе: полотно до 1280×720 и не больше 12 кадров/с. "
+            "На сети ограничений нет.")
+        self.battery_chk.connect("toggled", self._on_battery_toggled)
+        box.append(self.battery_chk)
+
         self.power_label = Gtk.Label(xalign=0, wrap=True)
         self.power_label.add_css_class("hint")
-        self.power_label.set_text(power.describe())
+        self.power_label.set_text(power.describe(self.settings))
         box.append(self.power_label)
 
         hint = Gtk.Label(
@@ -650,7 +660,7 @@ class MainWindow(Gtk.ApplicationWindow):
         if now - self._power_at > 5.0:
             self._power_at = now
             try:
-                text = power.describe()
+                text = power.describe(self.settings)
                 if self.pipeline.power_limited:
                     text += " (применено)"
                 self.power_label.set_text(text)
@@ -890,6 +900,20 @@ class MainWindow(Gtk.ApplicationWindow):
         if not quiet:
             self.show_toast("Живые обои выключены")
 
+    def _on_battery_toggled(self, btn: Gtk.CheckButton) -> None:
+        self.settings.battery_saver = btn.get_active()
+        self.pipeline.configure(self.settings)
+        try:
+            self._save_settings()
+        except Exception:
+            pass
+        self._power_at = 0.0
+        self.power_label.set_text(power.describe(self.settings))
+        if btn.get_active():
+            self.show_toast("На батарее: до 1280×720 и 12 fps")
+        else:
+            self.show_toast("Ограничения на батарее выключены")
+
     def _on_autostart_toggled(self, btn: Gtk.CheckButton) -> None:
         try:
             if btn.get_active():
@@ -967,7 +991,10 @@ class MainWindow(Gtk.ApplicationWindow):
         if self.is_fullscreen():
             self.unfullscreen()
         else:
-            self._enter_fullscreen()
+            self.fullscreen()
+        # notify::fullscreen на X11 приходит не всегда — обновляем
+        # оформление сами, с небольшой задержкой на смену состояния.
+        GLib.timeout_add(150, self._apply_chrome)
 
     def _enter_fullscreen(self) -> bool:
         self.fullscreen()
@@ -1036,6 +1063,10 @@ class MainWindow(Gtk.ApplicationWindow):
         if name == "Escape":
             if self.is_fullscreen():
                 self.unfullscreen()
+                GLib.timeout_add(150, self._apply_chrome)
+                return True
+            if not self.header.get_visible():
+                self._apply_chrome()
                 return True
             if not self.panel_btn.get_active():
                 self.panel_btn.set_active(True)

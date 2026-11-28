@@ -66,6 +66,9 @@ class Settings:
     vignette: float = 0.35           # 0 .. 1
     grain: float = 0.0               # 0 .. 1
 
+    # ---- питание ---------------------------------------------------------
+    battery_saver: bool = True       # на батарее резать полотно и частоту
+
     # ---- оверлей ---------------------------------------------------------
     status: bool = True
     status_text: str = "{title}  |  {cols}x{rows}  |  {fps} fps"

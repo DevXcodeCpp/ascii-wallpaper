@@ -119,7 +119,7 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         x, y, w, h = self._geo
         print(f"desktop-окно: xid=0x{xid:x}  экран={w}x{h}  подсказки={'да' if ok else 'нет'}",
               flush=True)
-        print(f"питание: {power.describe()}", flush=True)
+        print(f"питание: {power.describe(self.settings)}", flush=True)
         self.present()
 
         GLib.timeout_add(120, self._after_map)
