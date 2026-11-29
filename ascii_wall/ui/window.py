@@ -32,13 +32,12 @@ from ..wallpaper import (
 from .controls import SettingsPanel
 from .export_dialog import ExportDialog
 from .preview import Preview
+from .screen import cap_canvas_to_display
 
 CANVASES = [
     ("HD", 1280, 720),
     ("HD+", 1600, 900),
     ("Full HD", 1920, 1080),
-    ("2K", 2560, 1440),
-    ("4K", 3840, 2160),
 ]
 
 VIDEO_EXT = (".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v", ".mpg", ".mpeg")
@@ -104,7 +103,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self._toast_id = 0
         self._cfg_id = 0
         self._autosave_id = 0
-        self._resume_on_show = False
+        self._user_paused = False
+        self._live_paused = False
         self._seek_hold = 0.0
         self._duration = -1.0
         self._last_error = ""
@@ -407,11 +407,11 @@ class MainWindow(Gtk.ApplicationWindow):
         self._duration = -1.0
         self._last_error = ""
         self.pipeline.configure(self.settings)
-        self.pipeline.set_playing(True)
+        self._user_paused = False
+        self._apply_playing()
         self.panel.sync()
         self.preview.clear()
         self._update_source_label()
-        self._sync_play_icon()
 
     def _update_source_label(self) -> None:
         kind = self.settings.source_kind
@@ -572,21 +572,29 @@ class MainWindow(Gtk.ApplicationWindow):
     # воспроизведение
     # ------------------------------------------------------------------
     def _sync_play_icon(self) -> None:
-        name = ("media-playback-pause-symbolic" if self.pipeline.playing
-                else "media-playback-start-symbolic")
+        name = ("media-playback-start-symbolic" if self._user_paused
+                else "media-playback-pause-symbolic")
         self.play_btn.set_icon_name(name)
 
-    def _toggle_play(self) -> None:
-        self.pipeline.set_playing(not self.pipeline.playing)
+    def _apply_playing(self) -> None:
+        """Единая точка: рендерим, только если пользователь не на паузе,
+        окно видимо и живые обои не рисуются отдельным процессом."""
+        playing = (not self._user_paused and not self._live_paused
+                   and self.get_visible())
+        self.pipeline.set_playing(playing)
         self._sync_play_icon()
+
+    def _toggle_play(self) -> None:
+        self._user_paused = not self._user_paused
+        self._apply_playing()
 
     def _on_seek(self, _scale, _scroll, value: float) -> bool:
         if self._duration <= 0:
             return False
-        was_paused = not self.pipeline.playing
+        was_paused = self._user_paused
         self.pipeline.seek(max(0.0, float(value)))
         self._seek_hold = time.monotonic()
-        if was_paused:
+        if was_paused and not self._live_paused:
             self.pipeline.set_playing(True)
             GLib.timeout_add(230, self._pause_after_seek, True)
         return False
@@ -598,8 +606,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self.pipeline.render_once()
         except Exception:
             pass
-        self.pipeline.set_playing(False)
-        self._sync_play_icon()
+        self._apply_playing()
         return False
 
     # ------------------------------------------------------------------
@@ -855,6 +862,9 @@ class MainWindow(Gtk.ApplicationWindow):
         except Exception as exc:
             self.show_toast(f"Не удалось запустить слой обоев: {exc}", 6000)
             return
+        # Обои рисует отдельный процесс: свой пайплайн в GUI больше не нужен.
+        self._live_paused = True
+        self._apply_playing()
         self.live_btn.set_label("Остановить живые обои")
         self._wallpaper_popover.popdown()
         self.show_toast("Живые обои включены: слой под окнами, иконки работают", 5000)
@@ -870,6 +880,8 @@ class MainWindow(Gtk.ApplicationWindow):
             return True
         self._live_timer = 0
         self._desk_proc = None
+        self._live_paused = False
+        self._apply_playing()
         self.live_btn.set_label("Включить живые обои")
         err = ""
         try:
@@ -896,6 +908,9 @@ class MainWindow(Gtk.ApplicationWindow):
                     proc.kill()
                 except Exception:
                     pass
+        self._live_paused = False
+        if not self._closing:
+            self._apply_playing()
         self.live_btn.set_label("Включить живые обои")
         if not quiet:
             self.show_toast("Живые обои выключены")
@@ -1019,14 +1034,7 @@ class MainWindow(Gtk.ApplicationWindow):
         """Свёрнутое окно не должно жечь CPU на рендер 24 fps."""
         if self._closing:
             return
-        if not self.get_visible():
-            if self.pipeline.playing:
-                self._resume_on_show = True
-                self.pipeline.set_playing(False)
-        elif self._resume_on_show:
-            self._resume_on_show = False
-            self.pipeline.set_playing(True)
-            self._sync_play_icon()
+        self._apply_playing()
 
     # ------------------------------------------------------------------
     # клавиатура и закрытие
@@ -1111,5 +1119,7 @@ class AsciiWallApp(Gtk.Application):
 
 def run_app(settings: Settings, fullscreen: bool = False,
             config_path: Path | None = None) -> int:
+    # Полотно больше экрана всё равно не видно — не тратим на него CPU.
+    cap_canvas_to_display(settings)
     app = AsciiWallApp(settings, fullscreen, config_path)
     return app.run([])

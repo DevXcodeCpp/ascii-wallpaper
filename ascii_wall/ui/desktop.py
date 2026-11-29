@@ -23,6 +23,7 @@ from .. import power, x11desk
 from ..pipeline import Pipeline
 from ..settings import CONFIG_FILE, Settings
 from .preview import Preview
+from .screen import cap_canvas_to_display
 
 
 def _screen_bbox() -> tuple[int, int, int, int]:
@@ -158,6 +159,7 @@ class WallpaperWindow(Gtk.ApplicationWindow):
             fresh = Settings.load(self._config_path)
         except Exception:
             return True
+        cap_canvas_to_display(fresh)
         fresh.status = self.show_status
         self.settings = fresh
         self.pipeline.configure(fresh)
@@ -286,6 +288,7 @@ def run_desktop(settings: Settings, click_through: bool = True,
         return 3
     # Строка статуса нужна в окне приложения, но не на обоях.
     settings.status = bool(show_status)
+    cap_canvas_to_display(settings)
     app = DesktopApp(settings, click_through, config_path or CONFIG_FILE,
                      show_status)
     return app.run([])

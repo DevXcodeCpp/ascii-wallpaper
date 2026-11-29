@@ -36,7 +36,7 @@ _POOL: Optional[ThreadPoolExecutor] = None
 def _pool() -> ThreadPoolExecutor:
     global _POOL
     if _POOL is None:
-        _POOL = ThreadPoolExecutor(max_workers=max(2, min(4, (os.cpu_count() or 4) // 2)),
+        _POOL = ThreadPoolExecutor(max_workers=os.cpu_count() or 4,
                                    thread_name_prefix="ascii-compose")
     return _POOL
 
@@ -107,6 +107,7 @@ class AsciiEngine:
         self._bayer = _bayer(8)
         self._noise: np.ndarray | None = None
         self._noise_off = 0
+        self._rng = np.random.default_rng(1234)
         self._noise_amp = 0
         self._grain_buf: np.ndarray | None = None
 
@@ -164,8 +165,8 @@ class AsciiEngine:
         if self._noise is not None and self._noise_amp == amp:
             return
         h, w = self.out_h, self.out_w
-        rng = np.random.default_rng(1234)
-        self._noise = rng.integers(-amp, amp + 1, (h + 64, w + 64, 3), dtype=np.int8)
+        self._noise = self._rng.integers(-amp, amp + 1, (h + 64, w + 64, 3),
+                                         dtype=np.int8)
         self._noise_amp = amp
         self._noise_off = 0
         self._grain_buf = np.empty((h, w, 3), np.int16)
@@ -363,10 +364,12 @@ class AsciiEngine:
             np.ascontiguousarray(c8.transpose(2, 0, 1)), ch, axis=1), cw, axis=2)
 
         if bg.max() > 0:
-            af = alpha8.astype(np.float32)[..., None] * (1.0 / 255.0)
+            # colors планарный (3, h, w), поэтому и alpha/bg должны быть
+            # планарными: иначе широковещание (3,h,w) x (h,w,1) падает.
+            af = alpha8.astype(np.float32)[None] * (1.0 / 255.0)
             rgb = colors.astype(np.float32) * af
-            rgb += bg[None, None, :] * (1.0 - af)
-            out[:] = np.clip(rgb, 0, 255).astype(np.uint8)
+            rgb += bg[:, None, None] * (1.0 - af)
+            out[:] = np.clip(rgb, 0, 255).astype(np.uint8).transpose(1, 2, 0)
             return out
 
         a16 = alpha8.astype(np.uint16)

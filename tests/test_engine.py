@@ -96,7 +96,7 @@ class SettingsTests(unittest.TestCase):
 
     def test_bad_config_falls_back(self):
         s = Settings.from_dict({"canvas_w": "oops", "unknown": 1})
-        self.assertEqual(s.canvas_w, 1920)
+        self.assertEqual(s.canvas_w, 1280)
 
     def test_presets_apply_and_keep_canvas(self):
         for name in BUILTIN_PRESETS:

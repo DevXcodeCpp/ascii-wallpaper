@@ -31,8 +31,8 @@ class Settings:
     fps: int = 24                    # целевой FPS воспроизведения
 
     # ---- полотно и глифы -------------------------------------------------
-    canvas_w: int = 1920
-    canvas_h: int = 1080
+    canvas_w: int = 1280
+    canvas_h: int = 720
     font_family: str = "DejaVu Sans Mono"
     font_size: int = 16              # высота символа в пикселях
     bold: bool = False
