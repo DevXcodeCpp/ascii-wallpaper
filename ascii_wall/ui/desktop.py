@@ -99,6 +99,7 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         self._xid = 0
         self._click_through = click_through
         self._tick_id = 0
+        self._tick_ms = 0
         self._guard_id = 0
         self._cfg_id = 0
         self._cover_id = 0
@@ -136,7 +137,8 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         x11desk.move_resize(xid, *self._geo)
         print(f"клики сквозь окно: {'да' if self._click_through else 'нет'}",
               flush=True)
-        self._tick_id = GLib.timeout_add(16, self._tick)
+        self._tick_ms = self._tick_interval()
+        self._tick_id = GLib.timeout_add(self._tick_ms, self._tick)
         self._guard_id = GLib.timeout_add_seconds(2, self._guard_geometry)
         self._cover_id = GLib.timeout_add_seconds(3, self._check_covered)
         if self._config_path is not None:
@@ -167,10 +169,20 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         return True
 
     # ------------------------------------------------------------------
+    def _tick_interval(self) -> int:
+        """Обновлять окно с частотой реального рендера, а не 62 раза в секунду."""
+        fps = max(1, int(self.pipeline.settings.fps or 24))
+        return max(8, int(round(1000.0 / fps)))
+
     def _tick(self) -> bool:
         if self._closing:
             return False
         self.view.refresh()
+        interval = self._tick_interval()
+        if interval != self._tick_ms:
+            self._tick_ms = interval
+            self._tick_id = GLib.timeout_add(interval, self._tick)
+            return False
         return True
 
     def _guard_geometry(self) -> bool:

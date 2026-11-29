@@ -209,7 +209,8 @@ class MainWindow(Gtk.ApplicationWindow):
         self._update_source_label()
         self._sync_play_icon()
 
-        GLib.timeout_add(33, self._tick_preview)
+        self._preview_ms = self._preview_interval()
+        GLib.timeout_add(self._preview_ms, self._tick_preview)
         GLib.timeout_add(300, self._tick_status)
         GLib.timeout_add(900, self._greet)
 
@@ -612,6 +613,11 @@ class MainWindow(Gtk.ApplicationWindow):
     # ------------------------------------------------------------------
     # таймеры
     # ------------------------------------------------------------------
+    def _preview_interval(self) -> int:
+        """Таймер предпросмотра по реальному fps (с учётом батарейного лимита)."""
+        fps = max(1, int(self.pipeline.settings.fps or 24))
+        return max(8, int(round(1000.0 / fps)))
+
     def _tick_preview(self) -> bool:
         if self._closing:
             return False
@@ -619,6 +625,12 @@ class MainWindow(Gtk.ApplicationWindow):
             self.preview.refresh()
         except Exception:
             pass
+        interval = self._preview_interval()
+        if interval != self._preview_ms:
+            # FPS сменился (слайдер или лимит батареи) — перепланируем.
+            self._preview_ms = interval
+            GLib.timeout_add(interval, self._tick_preview)
+            return False
         return True
 
     def _tick_status(self) -> bool:
