@@ -52,7 +52,7 @@ pip install -r requirements.txt
 ## Запуск
 
 ```bash
-git clone https://github.com/<ваш-ник>/ascii-wallpaper.git
+git clone https://github.com/devxcodecpp/ascii-wallpaper.git
 cd ascii-wallpaper
 pip install -r requirements.txt
 ./run.sh
