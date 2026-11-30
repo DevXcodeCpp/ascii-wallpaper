@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import threading
 import time
 import unittest
@@ -26,6 +30,29 @@ def small_settings(**kwargs) -> Settings:
     )
     base.update(kwargs)
     return Settings(**base)
+
+
+def ffmpeg_children() -> list[int]:
+    """PID-ы дочерних процессов ffmpeg/ffprobe текущего процесса."""
+    result: list[int] = []
+    proc = Path("/proc")
+    if not proc.is_dir():
+        return result
+    for entry in proc.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            stat = (entry / "stat").read_text()
+            close = stat.rfind(")")
+            ppid = int(stat[close + 2:].split()[1])
+            if ppid != os.getpid():
+                continue
+            cmd = (entry / "cmdline").read_bytes().replace(b"\0", b" ")
+        except (OSError, ValueError, IndexError):
+            continue
+        if b"ffmpeg" in cmd or b"ffprobe" in cmd:
+            result.append(int(entry.name))
+    return result
 
 
 def wait_frame(pipe: Pipeline, timeout: float = 5.0) -> np.ndarray:
@@ -145,6 +172,102 @@ class PipelineLifecycleTests(unittest.TestCase):
             self.assertFalse(errors, errors)
             self.assertEqual(frame.shape,
                              (pipe.size[1], pipe.size[0], 3))
+        finally:
+            pipe.close()
+
+
+@unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"),
+                     "нужен ffmpeg для проверки жизненного цикла процессов")
+class VideoProcessLifecycleTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.video = Path(cls._tmp.name) / "clip.mp4"
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-f", "lavfi",
+             "-i", "testsrc=size=320x180:rate=12", "-t", "1",
+             "-pix_fmt", "yuv420p", str(cls.video)],
+            check=True, timeout=60,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls._tmp.cleanup()
+
+    def _settings(self) -> Settings:
+        return small_settings(source_kind="video", source=str(self.video),
+                              loop=True)
+
+    def test_close_stops_video_ffmpeg(self):
+        pipe = Pipeline(self._settings())
+        try:
+            wait_frame(pipe, timeout=10.0)
+            self.assertTrue(ffmpeg_children(), "ffmpeg не запустился")
+        finally:
+            pipe.close()
+        deadline = time.monotonic() + 3.0
+        while ffmpeg_children() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual(ffmpeg_children(), [],
+                         "после close() остались живые ffmpeg")
+
+    def test_rapid_reconfigure_leaves_no_ffmpeg(self):
+        pipe = Pipeline(self._settings())
+        try:
+            wait_frame(pipe, timeout=10.0)
+            for i in range(8):
+                settings = self._settings()
+                settings.fps = 10 + (i % 4)
+                settings.canvas_w = 480 if i % 2 else 512
+                pipe.configure(settings)
+                time.sleep(0.05)
+            wait_frame(pipe, timeout=5.0)
+        finally:
+            pipe.close()
+        deadline = time.monotonic() + 3.0
+        while ffmpeg_children() and time.monotonic() < deadline:
+            time.sleep(0.05)
+        self.assertEqual(ffmpeg_children(), [],
+                         "после смен настроек остались живые ffmpeg")
+
+    def test_repeated_open_close_does_not_leak_fds(self):
+        fd_dir = Path("/proc/self/fd")
+        if not fd_dir.is_dir():
+            self.skipTest("нет /proc для подсчёта дескрипторов")
+
+        def open_fds() -> int:
+            return len(list(fd_dir.iterdir()))
+
+        pipe = Pipeline(self._settings())
+        wait_frame(pipe, timeout=10.0)
+        pipe.close()
+        baseline = open_fds()
+        for _ in range(5):
+            pipe = Pipeline(self._settings())
+            wait_frame(pipe, timeout=10.0)
+            pipe.close()
+        time.sleep(0.3)
+        self.assertLessEqual(open_fds(), baseline + 3,
+                             "каждое открытие видео оставляет пайпы ffmpeg")
+
+    def test_configure_does_not_deadlock_while_rendering(self):
+        pipe = Pipeline(self._settings())
+        try:
+            wait_frame(pipe, timeout=10.0)
+            done = threading.Event()
+
+            def reconfigure() -> None:
+                settings = self._settings()
+                settings.brightness = 1.1
+                settings.fps = 12
+                pipe.configure(settings)
+                done.set()
+
+            worker = threading.Thread(target=reconfigure)
+            worker.start()
+            worker.join(timeout=5.0)
+            self.assertTrue(done.is_set(),
+                            "configure() завис, пока рендерился кадр")
         finally:
             pipe.close()
 

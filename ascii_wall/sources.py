@@ -248,24 +248,42 @@ class VideoSource(FrameSource):
 
     def _kill(self) -> None:
         proc = self._proc
-        if proc and proc.poll() is None:
+        self._proc = None
+        if not proc:
+            return
+        if proc.poll() is None:
             try:
                 proc.terminate()
+            except Exception:
+                pass
+        try:
+            proc.wait(timeout=1.0)
+        except Exception:
+            try:
+                proc.kill()
                 proc.wait(timeout=1.0)
             except Exception:
+                pass
+        # Закрываем пайпы явно: иначе каждый перезапуск ffmpeg оставлял
+        # открытые дескрипторы, и долгий сеанс мог упереться в лимит.
+        for stream in (proc.stdout, proc.stderr):
+            if stream is not None:
                 try:
-                    proc.kill()
+                    stream.close()
                 except Exception:
                     pass
-        self._proc = None
 
     def _drain_stderr(self, proc: subprocess.Popen) -> None:
         if not proc.stderr:
             return
-        for raw in iter(proc.stderr.readline, b""):
-            line = raw.decode("utf-8", "replace").strip()
-            if line:
-                self._stderr.append(line)
+        try:
+            for raw in iter(proc.stderr.readline, b""):
+                line = raw.decode("utf-8", "replace").strip()
+                if line:
+                    self._stderr.append(line)
+        except (ValueError, OSError):
+            # Пайп закрыли при остановке процесса — это штатный выход.
+            pass
 
     def _run(self) -> None:
         frame_bytes = self.width * self.height * 3
@@ -310,7 +328,12 @@ class VideoSource(FrameSource):
                         eof = True
                         self.error = "ffmpeg не отдаёт кадры"
                         break
-                    data = proc.stdout.read(frame_bytes)
+                    try:
+                        data = proc.stdout.read(frame_bytes)
+                    except (ValueError, OSError):
+                        # Пайп закрыли при остановке — штатный выход.
+                        eof = True
+                        break
                     if data is None or len(data) < frame_bytes:
                         eof = True
                         break
