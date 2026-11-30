@@ -225,7 +225,16 @@ class Pipeline:
 
             # Пейсинг: без него демо-источник рендерится «как получится» и
             # съедает все ядра. Целевой FPS — жёсткий потолок.
-            interval = 1.0 / fps
+            target_fps = fps
+            if self._times:
+                avg = sum(self._times) / len(self._times)
+                if avg > 0:
+                    # Не пытаемся крутиться быстрее, чем реально успевает
+                    # рендер: лишние итерации только жгут CPU на пейсинг.
+                    capacity = int(1.0 / avg)
+                    if capacity < target_fps:
+                        target_fps = max(5, capacity)
+            interval = 1.0 / target_fps
             now = time.perf_counter()
             if now < next_at - interval:      # отстали (пауза, смена настроек)
                 next_at = now

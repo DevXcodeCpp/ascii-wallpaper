@@ -14,11 +14,9 @@ PIL используется только для blur (на сетке симв�
 
 from __future__ import annotations
 
-import os
 import time
-from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
-from typing import Any, Optional
+from typing import Any
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -27,18 +25,6 @@ from .glyphs import GlyphAtlas
 from .settings import Settings
 
 LUMA = np.array([0.2126, 0.7152, 0.0722], np.float32)
-
-# Общий пул: numpy отпускает GIL на больших операциях, поэтому полосы
-# изображения реально считаются параллельно.
-_POOL: Optional[ThreadPoolExecutor] = None
-
-
-def _pool() -> ThreadPoolExecutor:
-    global _POOL
-    if _POOL is None:
-        _POOL = ThreadPoolExecutor(max_workers=os.cpu_count() or 4,
-                                   thread_name_prefix="ascii-compose")
-    return _POOL
 
 
 # ---------------------------------------------------------------------------
@@ -56,6 +42,7 @@ def _hex_rgb(value: str) -> np.ndarray:
         return np.zeros(3, np.float32)
 
 
+@lru_cache(maxsize=8)
 def _bayer(size: int = 8) -> np.ndarray:
     """Матрица Байера в диапазоне [0, 1)."""
     if size <= 1:
@@ -105,6 +92,9 @@ class AsciiEngine:
         self._status_img: tuple[np.ndarray, int, int] | None = None
         self._vignette_cells: np.ndarray | None = None
         self._bayer = _bayer(8)
+        self._bayer_tile: np.ndarray | None = None
+        self._dither_noise: np.ndarray | None = None
+        self._dither_off = 0
         self._noise: np.ndarray | None = None
         self._noise_off = 0
         self._rng = np.random.default_rng(1234)
@@ -112,14 +102,9 @@ class AsciiEngine:
         self._grain_buf: np.ndarray | None = None
 
         self._buf16: np.ndarray | None = None
-        self._a16: np.ndarray | None = None
-        self._c8_full: np.ndarray | None = None
-        self._a_inv16: np.ndarray | None = None
         self._out8: np.ndarray | None = None
         self.profile = False
         self.timings: dict[str, float] = {}
-        self._yidx: np.ndarray | None = None
-        self._xidx: np.ndarray | None = None
         self.reset()
 
     # ------------------------------------------------------------------
@@ -175,7 +160,6 @@ class AsciiEngine:
     def _analyze(self, frame: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Кадр -> (индексы символов, яркость 0..1, цвета ячеек 0..255)."""
         s = self.s
-        ch, cw = self.atlas.cell_h, self.atlas.cell_w
         rows, cols = self.rows, self.cols
         h, w = self.out_h, self.out_w
 
@@ -243,15 +227,23 @@ class AsciiEngine:
         if n > 1:
             step = 1.0 / (n - 1)
             if s.dither == "bayer" and s.dither_strength > 0:
-                b = self._bayer
-                ty = rows // b.shape[0] + 1
-                tx = cols // b.shape[1] + 1
-                tile = np.tile(b, (ty, tx))[:rows, :cols]
-                lvl = lvl + (tile - 0.5) * (s.dither_strength * step)
+                if self._bayer_tile is None:
+                    b = self._bayer
+                    ty = rows // b.shape[0] + 1
+                    tx = cols // b.shape[1] + 1
+                    self._bayer_tile = np.tile(b, (ty, tx))[:rows, :cols]
+                lvl = lvl + (self._bayer_tile - 0.5) * (s.dither_strength * step)
             elif s.dither == "noise" and s.dither_strength > 0:
-                rng = np.random.default_rng()
-                lvl = lvl + (rng.random((rows, cols), np.float32) - 0.5) * (
-                    s.dither_strength * step)
+                if self._dither_noise is None:
+                    # Один раз готовим шум с запасом, дальше берём окно со
+                    # сдвигом — без создания RNG на каждом кадре.
+                    self._dither_noise = self._rng.random(
+                        (rows + 64, cols + 64), dtype=np.float32)
+                oy = (self._dither_off * 7) % 64
+                ox = (self._dither_off * 13) % 64
+                self._dither_off = (self._dither_off + 1) % 64
+                noise = self._dither_noise[oy:oy + rows, ox:ox + cols]
+                lvl = lvl + (noise - 0.5) * (s.dither_strength * step)
             idx = np.clip((np.clip(lvl, 0.0, 1.0) * (n - 1)).astype(np.int32), 0, n - 1)
         else:
             idx = np.zeros((rows, cols), np.int32)
@@ -356,8 +348,7 @@ class AsciiEngine:
         if self._buf16 is None or self._buf16.shape[1:] != (h, w):
             self._buf16 = np.empty((3, h, w), np.uint16)
             self._out8 = np.empty((h, w, 3), np.uint8)
-            self._c8_full = np.empty((3, h, w), np.uint8)
-        buf, out, cfull = self._buf16, self._out8, self._c8_full
+        buf, out = self._buf16, self._out8
 
         bg = _hex_rgb(self.s.bg)
         colors = np.repeat(np.repeat(

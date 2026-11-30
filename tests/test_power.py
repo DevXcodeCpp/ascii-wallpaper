@@ -19,6 +19,10 @@ class PowerPolicyTest(unittest.TestCase):
         self.assertEqual(effective.fps, power.BATTERY_FPS)
         self.assertLessEqual(effective.canvas_w, power.BATTERY_CANVAS_W)
         self.assertLessEqual(effective.canvas_h, power.BATTERY_CANVAS_H)
+        # Дорогие эффекты на батарее выключены.
+        self.assertEqual(effective.sparkle, 0.0)
+        self.assertEqual(effective.bloom, 0.0)
+        self.assertEqual(effective.grain, 0.0)
         # Исходные настройки пользователя не портятся.
         self.assertEqual(s.canvas_w, 1920)
         self.assertEqual(s.fps, 30)
@@ -30,6 +34,8 @@ class PowerPolicyTest(unittest.TestCase):
         self.assertFalse(capped)
         self.assertEqual(effective.fps, 8)
         self.assertEqual(effective.canvas_w, 960)
+        self.assertEqual(effective.sparkle, 0.0)
+        self.assertEqual(effective.bloom, 0.0)
 
     def test_ac_has_no_limits(self):
         s = Settings(fps=30, canvas_w=2560, canvas_h=1440)

@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from ascii_wall import charsets  # noqa: E402
 from ascii_wall.engine import rgb_to_bgra  # noqa: E402
 from ascii_wall.pipeline import Pipeline, build_renderer  # noqa: E402
+from ascii_wall.sources import _video_cmd  # noqa: E402
 from ascii_wall.settings import (  # noqa: E402
     BUILTIN_PRESETS,
     Settings,
@@ -116,6 +117,21 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(custom, " ab")  # пробел добавляется как самый тёмный
         self.assertEqual(charsets.resolve("custom", " aab a"), " ab")
         self.assertTrue(len(charsets.resolve("nope", "")) > 1)
+
+
+class SourcesTests(unittest.TestCase):
+    def test_video_cmd_tuning(self):
+        s = small_settings(source_kind="video", source="/tmp/movie.mp4", fps=15)
+        cmd = _video_cmd(s, 640, 360, 0.0)
+        self.assertEqual(cmd[cmd.index("-filter_threads") + 1], "1")
+        self.assertTrue(any("scale=640:360" in part for part in cmd))
+
+        cam = small_settings(source_kind="camera", source="/dev/video0")
+        cmd = _video_cmd(cam, 640, 360, 0.0, camera_mjpeg=True)
+        self.assertEqual(cmd[cmd.index("-input_format") + 1], "mjpeg")
+        self.assertEqual(cmd[cmd.index("-framerate") + 1], "12")
+        cmd = _video_cmd(cam, 640, 360, 0.0, camera_mjpeg=False)
+        self.assertNotIn("-input_format", cmd)
 
 
 class PipelineTests(unittest.TestCase):

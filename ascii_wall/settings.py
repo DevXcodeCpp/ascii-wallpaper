@@ -28,7 +28,7 @@ class Settings:
     loop: bool = True
     speed: float = 1.0
     start: float = 0.0
-    fps: int = 24                    # целевой FPS воспроизведения
+    fps: int = 15                    # целевой FPS воспроизведения
 
     # ---- полотно и глифы -------------------------------------------------
     canvas_w: int = 1280

@@ -39,7 +39,10 @@ def ffprobe_duration(path: str) -> float:
 
 
 def _base_cmd() -> list[str]:
-    return [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-nostdin"]
+    # Один поток для фильтров (fps/scale): на 12–15 fps декодеру не нужно
+    # размазывать кадр по всем ядрам, а лишние потоки только мешают рендеру.
+    return [ffmpeg_bin(), "-hide_banner", "-loglevel", "error", "-nostdin",
+            "-filter_threads", "1"]
 
 
 RENDER_NODE = "/dev/dri/renderD128"
@@ -58,15 +61,17 @@ def _vaapi_ok() -> bool:
 
 
 def _video_cmd(settings: Settings, w: int, h: int, start: float,
-               hw: bool = False) -> list[str]:
+               hw: bool = False, camera_mjpeg: bool = False) -> list[str]:
     """Команда ffmpeg.
 
     * `fps` стоит ДО масштабирования: масштабируем только нужные кадры.
     * в софтверном режиме ограничиваем число потоков декодера — иначе
       ffmpeg честно занимает все ядра ради 10 кадров в секунду.
     * в аппаратном режиме кадр остаётся на GPU до последнего шага.
+    * для камеры просим MJPEG и нужную частоту на входе: декодировать
+      сжатый поток заметно дешевле, чем сырой YUYV с камеры.
     """
-    fps = max(1, int(settings.fps or 24))
+    fps = max(1, int(settings.fps or 15))
     cmd = _base_cmd()
     hw = hw and settings.source_kind != "camera"
     if hw:
@@ -75,7 +80,10 @@ def _video_cmd(settings: Settings, w: int, h: int, start: float,
     else:
         cmd += ["-threads", "2"]
     if settings.source_kind == "camera":
-        cmd += ["-f", "v4l2", "-i", settings.source]
+        cmd += ["-f", "v4l2"]
+        if camera_mjpeg:
+            cmd += ["-input_format", "mjpeg"]
+        cmd += ["-framerate", str(fps), "-i", settings.source]
     else:
         if settings.loop:
             cmd += ["-stream_loop", "-1"]
@@ -191,6 +199,7 @@ class VideoSource(FrameSource):
         self.duration = 0.0 if self.is_live else ffprobe_duration(settings.source)
         self._proc: Optional[subprocess.Popen] = None
         self._hw = _vaapi_ok()
+        self._cam_mjpeg = settings.source_kind == "camera"
 
     def _kill(self) -> None:
         proc = self._proc
@@ -218,7 +227,7 @@ class VideoSource(FrameSource):
         interval = 1.0 / max(0.1, self.s.fps * max(0.05, self.s.speed))
         while not self._stop.is_set():
             cmd = _video_cmd(self.s, self.width, self.height, self._position,
-                             hw=self._hw)
+                             hw=self._hw, camera_mjpeg=self._cam_mjpeg)
             try:
                 proc = subprocess.Popen(
                     cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -247,7 +256,7 @@ class VideoSource(FrameSource):
                         eof = True
                         break
                     frame = np.frombuffer(data, np.uint8).reshape(
-                        self.height, self.width, 3).copy()
+                        self.height, self.width, 3)
                     with self._cond:
                         self._frame = frame
                         self._seq += 1
@@ -275,6 +284,10 @@ class VideoSource(FrameSource):
                     self._frames = 0
                     continue
                 if self.is_live:
+                    # Камера не отдала ни кадра с MJPEG — пробуем сырой формат.
+                    if frames_at_start == self._frames and self._cam_mjpeg:
+                        self._cam_mjpeg = False
+                        continue
                     # Камера отвалилась — попробуем перезапустить через паузу.
                     time.sleep(0.5)
                     continue
@@ -378,7 +391,9 @@ class DemoSource(FrameSource):
         gx = (self._x - 0.5) / 0.32
         gy = (self._y - 0.90) / 0.30
         glow = np.exp(-(gx * gx + gy * gy) * 2.1).astype(np.float32)
-        self._glow3 = glow[..., None] * np.array([1.30, 0.60, 0.16], np.float32)
+        # Сразу в шкале 0..255: кадр складывается без умножения всего полотна.
+        self._glow3 = glow[..., None] * np.array(
+            [1.30, 0.60, 0.16], np.float32) * 255.0
 
         # Окно огня/искр: рисуем только здесь, а не по всему кадру.
         y0, y1 = int(0.50 * h), min(h, int(0.95 * h))
@@ -387,8 +402,16 @@ class DemoSource(FrameSource):
         self._lx = self._x[y0:y1, x0:x1].copy()
         self._ly = self._y[y0:y1, x0:x1].copy()
         self._flake = np.zeros((h, w), np.float32)
-        self._snow_color = np.array([0.80, 0.90, 1.00], np.float32)
-        self._base = base
+        self._snow_color = np.array([0.80, 0.90, 1.00], np.float32) * 255.0
+        self._tongues = (
+            (0.000, 0.170, 0.020, 0.9, np.array((1.00, 0.72, 0.26), np.float32) * (1.05 * 255.0)),
+            (-0.030, 0.125, 0.017, 1.3, np.array((1.00, 0.46, 0.08), np.float32) * (1.05 * 255.0)),
+            (0.032, 0.105, 0.015, 1.7, np.array((1.00, 0.33, 0.04), np.float32) * (1.05 * 255.0)),
+        )
+        self._core_color = np.array([1.0, 0.82, 0.42], np.float32) * (0.9 * 255.0)
+        self._spark_color = np.array([1.0, 0.55, 0.16], np.float32) * 255.0
+        # Основа уже в 0..255 — на кадре остаётся только копия и добавки.
+        self._base = base * 255.0
 
     # ------------------------------------------------------------------
     def _build_base(self, rng: np.random.Generator) -> np.ndarray:
@@ -513,12 +536,7 @@ class DemoSource(FrameSource):
                        self._fx0:self._fx0 + lx.shape[1]]
 
         # Языки пламени.
-        tongues = (
-            (0.000, 0.170, 0.020, 0.9, (1.00, 0.72, 0.26)),
-            (-0.030, 0.125, 0.017, 1.3, (1.00, 0.46, 0.08)),
-            (0.032, 0.105, 0.015, 1.7, (1.00, 0.33, 0.04)),
-        )
-        for i, (dx, amp, width, speed, color) in enumerate(tongues):
+        for i, (dx, amp, width, speed, color) in enumerate(self._tongues):
             center = 0.5 + dx + 0.006 * np.sin(t * speed * 2.3 + i * 1.9)
             v = (0.905 - ly) / amp
             wv = width * (1.0 - 0.55 * np.clip(v, 0.0, 1.0)) + 1e-4
@@ -526,12 +544,12 @@ class DemoSource(FrameSource):
             shape *= np.clip(1.0 - v, 0.0, 1.0) ** 0.45
             shape *= (v >= 0.0)
             shape *= (0.82 + 0.18 * np.sin(t * 9.0 + i * 2.0))
-            region += shape[..., None] * np.array(color, np.float32) * 1.05
+            region += shape[..., None] * color
 
         # Угольки: яркое ядро у основания.
         core = np.exp(-(((lx - 0.5) / 0.030) ** 2
                         + ((ly - 0.905) / 0.014) ** 2) * 2.0)
-        region += core[..., None] * np.array([1.0, 0.82, 0.42], np.float32) * 0.9
+        region += core[..., None] * self._core_color
 
         # Искры, поднимающиеся над огнём (только в локальном окне).
         frac = ((t * self._ksp + self._kph) % 1.0)
@@ -541,7 +559,7 @@ class DemoSource(FrameSource):
         rh, rw = lx.shape
         kiy = np.clip((ky * (self._h - 1) - self._fy0).astype(np.int32), 0, rh - 1)
         kix = np.clip((kx * (self._w - 1) - self._fx0).astype(np.int32), 0, rw - 1)
-        region[kiy, kix] += fade[:, None] * np.array([1.0, 0.55, 0.16], np.float32)
+        region[kiy, kix] += fade[:, None] * self._spark_color
 
         # Снег: точки с параллаксом, покачиванием и лёгким ветром.
         px = (self._sx + 0.011 * np.sin(t * (0.45 + 0.55 * self._sz)
@@ -564,12 +582,11 @@ class DemoSource(FrameSource):
                     (bright[near] * k).astype(np.float32))
         frame += flake[..., None] * self._snow_color
 
-        frame *= 255.0
         np.clip(frame, 0.0, 255.0, out=frame)
         return frame.astype(np.uint8)
 
     def _run(self) -> None:
-        interval = 1.0 / max(10, self.s.fps)
+        interval = 1.0 / max(1, self.s.fps)
         while not self._stop.is_set():
             with self._cond:
                 while self._paused and not self._stop.is_set():
