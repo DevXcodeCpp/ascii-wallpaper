@@ -194,4 +194,4 @@ python3 -m unittest discover -s tests -q
 
 ## License
 
-MIT — see. [LICENSE](LICENSE).
+MIT License — see [LICENSE](LICENSE) for details.
