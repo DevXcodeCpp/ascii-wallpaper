@@ -197,6 +197,8 @@ class Pipeline:
                 "position": self.source.position if self.source else 0.0,
                 "duration": self.source.duration if self.source else 0.0,
                 "error": self.error or (self.source.error if self.source else ""),
+                "decode": getattr(self.source, "decode_mode", ""),
+                "detail": getattr(self.source, "detail", ""),
             }
 
     # ------------------------------------------------------------------

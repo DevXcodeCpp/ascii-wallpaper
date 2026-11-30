@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import collections
 import os
+import select
 import shutil
 import subprocess
 import threading
@@ -48,6 +49,36 @@ def _base_cmd() -> list[str]:
 RENDER_NODE = "/dev/dri/renderD128"
 
 
+def _render_node() -> str:
+    """Узел VAAPI: env override, первый renderD*, затем исторический default."""
+    override = os.environ.get("ASCII_WALL_RENDER_NODE")
+    if override:
+        return override
+    try:
+        nodes = sorted(Path("/dev/dri").glob("renderD*"))
+    except OSError:
+        nodes = []
+    return str(nodes[0]) if nodes else RENDER_NODE
+
+
+def _read_timeout() -> float:
+    try:
+        return max(1.0, float(os.environ.get("ASCII_WALL_READ_TIMEOUT", "5")))
+    except ValueError:
+        return 5.0
+
+
+def _should_switch_to_software(hw: bool, is_live: bool, loop: bool,
+                               produced: int, stalled: bool) -> bool:
+    """Пора ли уходить с VAAPI на программный декод."""
+    return bool(hw and not is_live and
+                (stalled or produced == 0 or loop))
+
+
+def _retry_delay(fail_streak: int) -> float:
+    return min(2.0, 0.2 * max(1, fail_streak))
+
+
 def _vaapi_ok() -> bool:
     """Есть ли аппаратный декодер, который нам по силам использовать.
 
@@ -57,7 +88,7 @@ def _vaapi_ok() -> bool:
     """
     if os.environ.get("ASCII_WALL_NO_HW"):
         return False
-    return os.path.exists(RENDER_NODE)
+    return os.path.exists(_render_node())
 
 
 def _video_cmd(settings: Settings, w: int, h: int, start: float,
@@ -75,7 +106,7 @@ def _video_cmd(settings: Settings, w: int, h: int, start: float,
     cmd = _base_cmd()
     hw = hw and settings.source_kind != "camera"
     if hw:
-        cmd += ["-hwaccel", "vaapi", "-hwaccel_device", RENDER_NODE,
+        cmd += ["-hwaccel", "vaapi", "-hwaccel_device", _render_node(),
                 "-hwaccel_output_format", "vaapi"]
     else:
         cmd += ["-threads", "2"]
@@ -200,6 +231,20 @@ class VideoSource(FrameSource):
         self._proc: Optional[subprocess.Popen] = None
         self._hw = _vaapi_ok()
         self._cam_mjpeg = settings.source_kind == "camera"
+        self._fail_streak = 0
+        self._decode = "vaapi" if self._hw else "software"
+
+    @property
+    def decode_mode(self) -> str:
+        return self._decode
+
+    @property
+    def detail(self) -> str:
+        """Последняя содержательная строка stderr — для диагностики."""
+        try:
+            return self._stderr[-1] if self._stderr else ""
+        except Exception:
+            return ""
 
     def _kill(self) -> None:
         proc = self._proc
@@ -239,10 +284,12 @@ class VideoSource(FrameSource):
                     self._cond.notify_all()
                 return
             self._proc = proc
-            frames_at_start = self._frames
-            threading.Thread(target=self._drain_stderr, args=(proc,), daemon=True).start()
+            threading.Thread(target=self._drain_stderr, args=(proc,),
+                             daemon=True).start()
             next_time = time.monotonic()
             eof = False
+            stalled = False
+            produced = 0
             try:
                 assert proc.stdout is not None
                 while not self._stop.is_set():
@@ -251,12 +298,28 @@ class VideoSource(FrameSource):
                             self._cond.wait(0.2)
                         if self._stop.is_set():
                             break
+                    # select не даёт потоку навсегда зависнуть в read(), если
+                    # ffmpeg жив, но перестал отдавать кадры.
+                    try:
+                        ready, _, _ = select.select(
+                            [proc.stdout], [], [], _read_timeout())
+                    except (OSError, ValueError):
+                        ready = [proc.stdout]
+                    if not ready:
+                        stalled = True
+                        eof = True
+                        self.error = "ffmpeg не отдаёт кадры"
+                        break
                     data = proc.stdout.read(frame_bytes)
                     if data is None or len(data) < frame_bytes:
                         eof = True
                         break
                     frame = np.frombuffer(data, np.uint8).reshape(
                         self.height, self.width, 3)
+                    produced += 1
+                    self._fail_streak = 0
+                    if self.error:
+                        self.error = ""
                     with self._cond:
                         self._frame = frame
                         self._seq += 1
@@ -277,28 +340,41 @@ class VideoSource(FrameSource):
             if self._stop.is_set():
                 break
             if eof:
-                if self._hw and not self.is_live and self._frames == frames_at_start:
-                    # VAAPI не завёлся (драйвер/формат) — молча на софт.
+                if _should_switch_to_software(self._hw, self.is_live,
+                                              self.s.loop, produced, stalled):
+                    # VAAPI мог отработать несколько кадров и сломаться —
+                    # одного флага «узел есть» для него недостаточно.
                     self._hw = False
+                    self._decode = "software"
+                    self._fail_streak = 0
+                    self.error = "VAAPI недоступен: переключено на программное декодирование"
                     self._position = self.position
                     self._frames = 0
                     continue
                 if self.is_live:
                     # Камера не отдала ни кадра с MJPEG — пробуем сырой формат.
-                    if frames_at_start == self._frames and self._cam_mjpeg:
+                    if produced == 0 and self._cam_mjpeg:
                         self._cam_mjpeg = False
+                        self._fail_streak = 0
                         continue
-                    # Камера отвалилась — попробуем перезапустить через паузу.
-                    time.sleep(0.5)
+                    self._fail_streak += 1
+                    self.error = self.detail or "Камера не отдаёт кадры"
+                    time.sleep(_retry_delay(self._fail_streak))
                     continue
                 if not self.s.loop:
                     self.error = "Поток завершён"
                     break
                 # -stream_loop должен был справиться; на случай странных
                 # контейнеров перезапускаем с текущей позиции.
+                self._fail_streak += 1
+                if self._fail_streak > 5:
+                    self.error = ("Поток не читается: "
+                                  + (self.detail or "ffmpeg завершился"))
+                time.sleep(_retry_delay(self._fail_streak))
                 self._position = self.position
                 self._frames = 0
                 continue
+            break
 
 
 # ---------------------------------------------------------------------------

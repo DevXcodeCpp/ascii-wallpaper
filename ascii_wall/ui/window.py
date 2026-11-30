@@ -658,6 +658,14 @@ class MainWindow(Gtk.ApplicationWindow):
 
         fps = float(st.get("fps") or 0.0)
         self.fps_label.set_text(f"{fps:.0f} fps" if fps > 0 else "— fps")
+        decode = st.get("decode") or ""
+        detail = st.get("detail") or ""
+        tip = ""
+        if decode:
+            tip = "Декодер: " + ("VAAPI" if decode == "vaapi" else "программный")
+        if detail:
+            tip += ("\n" if tip else "") + detail
+        self.fps_label.set_tooltip_text(tip or None)
 
         live_kind = self.settings.source_kind in ("demo", "camera")
         self.live_label.set_visible(live_kind)
