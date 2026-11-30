@@ -38,7 +38,7 @@ sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 ffmpeg
 pip install -r requirements.txt
 ```
 
-> On Fedora: `sudo dnf install python3-gobject gtk4 ffmpeg`. На Arch:
+> On Fedora: `sudo dnf install python3-gobject gtk4 ffmpeg`. On Arch:
 > `sudo pacman -S python-gobject gtk4 ffmpeg`.
 
 ## Running
