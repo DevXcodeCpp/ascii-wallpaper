@@ -6,6 +6,7 @@
 процесс — вернулась обычная картинка.
 
 Управление из терминала:
+    kill -HUP  <pid>   сразу перечитать config.json
     kill -USR1 <pid>   включить/выключить «сквозные» клики
     kill -USR2 <pid>   пауза/продолжить рендер
     kill -TERM <pid>   выйти
@@ -19,7 +20,7 @@ import sys
 
 from gi.repository import Gdk, GdkX11, Gio, GLib, Gtk
 
-from .. import power, x11desk
+from .. import live, power, x11desk
 from ..pipeline import Pipeline
 from ..settings import CONFIG_FILE, Settings
 from .preview import Preview
@@ -116,6 +117,9 @@ class WallpaperWindow(Gtk.ApplicationWindow):
             print("Не удалось получить XID окна", file=sys.stderr)
             return False
         self._xid = xid
+        # PID-файл переживает закрытие GUI: по нему окно настроек снова
+        # находит фоновые обои и может их обновить или остановить.
+        live.claim()
 
         ok = x11desk.set_desktop_window(xid)
         x, y, w, h = self._geo
@@ -166,6 +170,16 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         self.settings = fresh
         self.pipeline.configure(fresh)
         print("настройки обновлены из config.json", flush=True)
+        return True
+
+    def _reload_config(self) -> bool:
+        """Принудительное обновление по SIGHUP, даже если mtime не изменился."""
+        if self._closing:
+            return False
+        if self._config_path is not None:
+            self._cfg_mtime = 0.0
+            self._watch_config()
+        print("обои обновлены по запросу", flush=True)
         return True
 
     # ------------------------------------------------------------------
@@ -250,6 +264,7 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         if self._closing:
             return
         self._closing = True
+        live.release(os.getpid())
         for sid in (self._tick_id, self._guard_id, self._cfg_id, self._cover_id):
             if sid:
                 GLib.source_remove(sid)
@@ -286,6 +301,8 @@ class DesktopApp(Gtk.Application):
                 return
             for sig, cb in ((signal.SIGUSR1, self.win._toggle_click_through),
                             (signal.SIGUSR2, self.win._toggle_pause),
+                            (getattr(signal, "SIGHUP", signal.SIGTERM),
+                             self.win._reload_config),
                             (signal.SIGTERM, self.win._quit),
                             (signal.SIGINT, self.win._quit)):
                 GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, sig, cb)
@@ -298,6 +315,12 @@ def run_desktop(settings: Settings, click_through: bool = True,
     if not x11desk.available():
         print("Режим обоев работает только в X11-сессии.", file=sys.stderr)
         return 3
+    # До установки обработчика GLib сигнал обновления не должен убивать
+    # процесс, если GUI попросит перечитать настройки слишком рано.
+    try:
+        signal.signal(getattr(signal, "SIGHUP", signal.SIGTERM), signal.SIG_IGN)
+    except (OSError, ValueError):
+        pass
     # Строка статуса нужна в окне приложения, но не на обоях.
     settings.status = bool(show_status)
     cap_canvas_to_display(settings)

@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from gi.repository import Gdk, Gio, GLib, Gtk
 
-from .. import __app_name__, power
+from .. import __app_name__, live, power
 from ..export import save_frame
 from ..pipeline import Pipeline
 from ..settings import (
@@ -44,8 +44,6 @@ VIDEO_EXT = (".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v", ".mpg", ".mpeg")
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tiff")
 STRUCTURAL = {"canvas", "font", "font_size", "charset", "custom_charset", "bold"}
 SOURCE_REBUILD = {"fps", "loop", "speed"}
-AUTOSTART_FILE = (Path(os.environ.get("XDG_CONFIG_HOME", "~/.config")).expanduser()
-                  / "autostart" / "ascii-wall.desktop")
 
 _css_loaded = False
 
@@ -112,6 +110,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._prev_wallpaper = save_current_wallpaper()
         self._desk_proc: subprocess.Popen | None = None
         self._live_timer = 0
+        self._still_active = False
 
         # ---- шапка ----------------------------------------------------
         self.header = Gtk.HeaderBar()
@@ -213,6 +212,8 @@ class MainWindow(Gtk.ApplicationWindow):
         GLib.timeout_add(self._preview_ms, self._tick_preview)
         GLib.timeout_add(300, self._tick_status)
         GLib.timeout_add(900, self._greet)
+        # Если обои уже работают в фоне (GUI закрывали), подхватываем их.
+        GLib.idle_add(self._adopt_live)
 
         if start_fullscreen:
             GLib.idle_add(self._enter_fullscreen)
@@ -349,6 +350,14 @@ class MainWindow(Gtk.ApplicationWindow):
         self.live_btn.connect("clicked", lambda _b: self._toggle_live())
         box.append(self.live_btn)
 
+        refresh = Gtk.Button(label="Обновить обои")
+        refresh.set_halign(Gtk.Align.FILL)
+        refresh.add_css_class("flat")
+        refresh.set_tooltip_text(
+            "Сразу применить текущие настройки к работающим обоям")
+        refresh.connect("clicked", lambda _b: self._refresh_wallpaper())
+        box.append(refresh)
+
         save = Gtk.Button(label="Сохранить кадр…")
         save.set_halign(Gtk.Align.FILL)
         save.add_css_class("flat")
@@ -364,9 +373,9 @@ class MainWindow(Gtk.ApplicationWindow):
         box.append(back)
 
         self.autostart_chk = Gtk.CheckButton(label="Запускать обои при входе")
-        self.autostart_chk.set_active(AUTOSTART_FILE.exists())
+        self.autostart_chk.set_active(live.autostart_enabled())
         self.autostart_chk.set_tooltip_text(
-            "Автозапуск полноэкранных обоев при входе в систему")
+            "Автозапуск обычного слоя обоев X11 (без окна настроек)")
         self.autostart_chk.connect("toggled", self._on_autostart_toggled)
         box.append(self.autostart_chk)
 
@@ -388,7 +397,7 @@ class MainWindow(Gtk.ApplicationWindow):
         hint = Gtk.Label(
             label="Живые обои — отдельный слой под окнами: иконки, клики "
                   "и контекстное меню стола работают. Настройки применяются "
-                  "на лету, пока слой включён.",
+                  "на лету, а при закрытии окна обои остаются в фоне.",
             xalign=0, wrap=True)
         hint.add_css_class("hint")
         hint.set_margin_top(6)
@@ -838,6 +847,7 @@ class MainWindow(Gtk.ApplicationWindow):
         ok, msg = set_wallpaper(path, "zoom")
         if ok and prev:
             self._prev_wallpaper = prev
+        self._still_active = bool(ok)
         self._wallpaper_popover.popdown()
         self.show_toast(msg)
 
@@ -846,11 +856,68 @@ class MainWindow(Gtk.ApplicationWindow):
             self.show_toast("Прежние обои не сохранены")
             return
         restore_wallpaper(self._prev_wallpaper)
+        self._still_active = False
         self._wallpaper_popover.popdown()
         self.show_toast("Прежние обои восстановлены")
 
+    def _refresh_wallpaper(self) -> None:
+        """Сразу применить настройки к обоям — без перезапуска приложения."""
+        self._wallpaper_popover.popdown()
+        if self._autosave_id:
+            GLib.source_remove(self._autosave_id)
+            self._autosave_id = 0
+        try:
+            self._save_settings()
+        except Exception:
+            pass
+        pid = self._desk_pid()
+        if pid:
+            if live.request_reload(pid):
+                self.show_toast("Обои обновлены")
+            else:
+                self.show_toast("Не удалось обновить обои: процесс не отвечает",
+                                5000)
+            return
+        if self._still_active:
+            # Статичные обои тоже можно пересобрать из текущего кадра.
+            self._set_still_wallpaper()
+            return
+        self.show_toast("Живые обои не запущены: включите их в меню «Обои»")
+
+    def _desk_pid(self) -> int | None:
+        """PID живого слоя обоев: своего процесса или найденного в фоне."""
+        proc = self._desk_proc
+        if proc is not None:
+            if proc.poll() is None:
+                return proc.pid
+            self._desk_proc = None
+        return live.running()
+
     def _desk_alive(self) -> bool:
-        return self._desk_proc is not None and self._desk_proc.poll() is None
+        return self._desk_pid() is not None
+
+    def _adopt_live(self) -> bool:
+        """Подхватить обои, оставшиеся работать после закрытия GUI."""
+        if self._closing:
+            return False
+        self._ensure_autostart()
+        if self._desk_alive():
+            self._live_paused = True
+            self.live_btn.set_label("Остановить живые обои")
+            self._apply_playing()
+            if not self._live_timer:
+                self._live_timer = GLib.timeout_add(1500, self._tick_live)
+        return False
+
+    def _ensure_autostart(self) -> None:
+        """Старые записи вели в полноэкранное окно — переписываем на слой X11."""
+        if not live.autostart_enabled():
+            return
+        try:
+            root = Path(__file__).resolve().parents[2]
+            live.write_autostart(sys.executable, root, self._config_path)
+        except Exception:
+            pass
 
     def _toggle_live(self) -> None:
         if self._desk_alive():
@@ -874,6 +941,12 @@ class MainWindow(Gtk.ApplicationWindow):
         except Exception as exc:
             self.show_toast(f"Не удалось запустить слой обоев: {exc}", 6000)
             return
+        # PID-файл нужен сразу: GUI может закрыться раньше, чем слой
+        # успеет сам записать свой PID.
+        try:
+            live.claim(self._desk_proc.pid)
+        except Exception:
+            pass
         # Обои рисует отдельный процесс: свой пайплайн в GUI больше не нужен.
         self._live_paused = True
         self._apply_playing()
@@ -892,6 +965,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return True
         self._live_timer = 0
         self._desk_proc = None
+        live.release()
         self._live_paused = False
         self._apply_playing()
         self.live_btn.set_label("Включить живые обои")
@@ -910,8 +984,11 @@ class MainWindow(Gtk.ApplicationWindow):
             GLib.source_remove(self._live_timer)
             self._live_timer = 0
         proc = self._desk_proc
+        pid = self._desk_pid()
         self._desk_proc = None
+        target = None
         if proc is not None and proc.poll() is None:
+            target = proc.pid
             try:
                 proc.terminate()
                 proc.wait(timeout=2.0)
@@ -920,6 +997,11 @@ class MainWindow(Gtk.ApplicationWindow):
                     proc.kill()
                 except Exception:
                     pass
+        elif pid is not None:
+            target = pid
+            live.stop(pid)
+        if target is not None:
+            live.release(target)
         self._live_paused = False
         if not self._closing:
             self._apply_playing()
@@ -944,22 +1026,12 @@ class MainWindow(Gtk.ApplicationWindow):
     def _on_autostart_toggled(self, btn: Gtk.CheckButton) -> None:
         try:
             if btn.get_active():
-                AUTOSTART_FILE.parent.mkdir(parents=True, exist_ok=True)
                 root = Path(__file__).resolve().parents[2]
-                AUTOSTART_FILE.write_text(
-                    "[Desktop Entry]\n"
-                    "Type=Application\n"
-                    "Name=ASCII Wallpaper (live)\n"
-                    "Comment=Живые ASCII-обои\n"
-                    f'Exec="{sys.executable}" -m ascii_wall --live\n'
-                    f"Path={root}\n"
-                    "Icon=ascii-wall\n"
-                    "Terminal=false\n"
-                    "X-GNOME-Autostart-enabled=true\n",
-                    encoding="utf-8")
-                self.show_toast("Обои будут запускаться при входе")
+                live.write_autostart(sys.executable, root, self._config_path)
+                self.show_toast(
+                    "Обои будут запускаться при входе как слой X11")
             else:
-                AUTOSTART_FILE.unlink(missing_ok=True)
+                live.remove_autostart()
                 self.show_toast("Автозапуск выключен")
         except Exception as exc:
             self.show_toast(f"Автозапуск: {exc}", 5000)
@@ -1098,7 +1170,10 @@ class MainWindow(Gtk.ApplicationWindow):
         if self._live_timer:
             GLib.source_remove(self._live_timer)
             self._live_timer = 0
-        self._stop_live(quiet=True)
+        # Живой слой обоев — отдельный процесс: закрытие окна настроек
+        # не должно его останавливать. Он остаётся в фоне и продолжает
+        # читать config.json; при следующем запуске GUI его подхватит.
+        self._desk_proc = None
         try:
             self._save_settings()
         except Exception:
