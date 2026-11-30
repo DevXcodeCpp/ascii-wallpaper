@@ -2,58 +2,46 @@
 🇬🇧 **English** | [🇷🇺 Русский](README.ru.md)
 
 # ASCII Wallpaper
-Живые цветные ASCII-обои для Linux: видео, картинка, камера или демо
-превращаются в анимированное полотно из символов прямо на рабочем столе.
+Live, colorful ASCII wallpaper for Linux: 
+turn video, images, a camera feed, or
+a demo into an animated character canvas right on your desktop.
 
-![Живые обои на весь экран](assets/screenshots/fullscreen.png)
+![Fullscreen live wallpaper](assets/screenshots/fullscreen.png)
 
-![Интерфейс с настройками](assets/screenshots/gui.png)
+![Settings interface](assets/screenshots/gui.png)
 
 <p align="center">
-  <img src="assets/screenshots/preview.gif" alt="Анимация ASCII-обоев" width="720">
+  <img src="assets/screenshots/preview.gif" alt="ASCII wallpaper animation" width="720">
 </p>
 
-## Что умеет
+## Features
+- **Sources:** video file, image, camera, built-in demo.
+- Live desktop layer. A separate X11 "DESKTOP"-type window sits behind all other windows. DING icons remain on top and clickable, and mouse clicks pass through the wallpaper.
+- **All settings in the GUI:** resolution, font, character set, brightness, contrast, gamma, color, dithering, effects, and more. Changes are applied on the fly, without restarting.
+- **Presets:** "Winter Night", "Green Terminal", "Neon", "Matrix", "Newspaper", "Dots", "No Effects". Custom presets can be saved.
+- **Export:** a video segment to ".mp4", ".webm", ".gif", or a PNG sequence; save individual frames.
+- **Resource efficiency:** VAAPI hardware decoding with software fallback, "-filter_threads 1", frame rate limiting, and rendering stops when the wallpaper is covered by a window.
+- **Battery mode:** when running on battery, the canvas is automatically reduced to 1280×720, the frame rate is limited to 12 fps, and expensive effects (sparks, bloom, grain) are disabled. No restrictions apply when plugged in. User settings are not modified — once power is restored, everything returns to full quality.
 
-- **Источники:** видеофайл, картинка, камера, встроенное демо.
-- **Живой слой на рабочем столе.** Отдельное X11-окно типа `DESKTOP`
-  лежит под всеми окнами: иконки DING остаются сверху и продолжают
-  кликаться, клики проходят сквозь обои.
-- **Все параметры в GUI:** разрешение, шрифт, набор символов, яркость,
-  контраст, гамма, цвет, дизеринг, эффекты и многое другое.
-  Изменения применяются к обоям на лету, без перезапуска.
-- **Пресеты:** «Зимняя ночь», «Зелёный терминал», «Неон», «Матрица»,
-  «Газета», «Точки», «Без эффектов». Свои пресеты сохраняются.
-- **Экспорт:** участок видео в `.mp4`, `.webm`, `.gif` или PNG-секвенцию,
-  сохранение отдельного кадра.
-- **Экономия ресурсов:** аппаратное декодирование VAAPI с откатом на
-  программное, `-filter_threads 1`, ограничение частоты рендера,
-  остановка рендера, когда обои закрыты окном.
-- **Режим батареи:** на аккумуляторе полотно автоматически ужимается
-  до 1280×720, частота — до 12 кадров/с, а дорогие эффекты (искры,
-  bloom, зерно) отключаются. На сети ограничений нет. Настройки
-  пользователя при этом не меняются — вернули заряд, и всё снова
-  работает в полном качестве.
+## Requirements
 
-## Требования
-
-- Linux с X11 (проверено на GNOME 48 / Mutter / DING).
+- Linux with X11 (tested on GNOME 48 / Mutter / DING).
 - Python 3.10+.
-- GTK 4 и PyGObject — системные пакеты, не через pip.
-- `ffmpeg` и `ffprobe` в `PATH`.
-- Python-зависимости: `numpy`, `Pillow`.
+- GTK 4 and PyGObject — system packages, not installed via pip.
+- `ffmpeg` and `ffprobe` in `PATH`.
+- Python dependencies: `numpy`, `Pillow`.
 
-Пример установки системных пакетов (Debian/Ubuntu):
+Example installation of system packages (Debian/Ubuntu):
 
 ```bash
 sudo apt install python3-gi python3-gi-cairo gir1.2-gtk-4.0 ffmpeg
 pip install -r requirements.txt
 ```
 
-> На Fedora: `sudo dnf install python3-gobject gtk4 ffmpeg`. На Arch:
+> On Fedora: `sudo dnf install python3-gobject gtk4 ffmpeg`. На Arch:
 > `sudo pacman -S python-gobject gtk4 ffmpeg`.
 
-## Запуск
+## Running
 
 ```bash
 git clone https://github.com/devxcodecpp/ascii-wallpaper.git
@@ -62,160 +50,148 @@ pip install -r requirements.txt
 ./run.sh
 ```
 
-Добавить приложение в меню GNOME:
+Add the application to the **GNOME** application menu:
 
 ```bash
 ./install.sh
 ```
 
-После этого появится пункт «ASCII Wallpaper» / «ASCII-обои».
-Удалить ярлык (настройки и пресеты останутся):
+A menu entry called "ASCII Wallpaper" will appear.
+Remove the launcher (settings and presets will remain):
 
 ```bash
 ./uninstall.sh
 ```
 
-## Использование
+## Usage
 
-1. Нажмите **«Открыть»** и выберите видео или картинку — либо перетащите
-   файл в окно. Кнопка **«Демо»** запускает встроенную сцену.
-2. Подберите разрешение, шрифт, символы и цвет на панели справа.
-3. В меню **«Обои»** включите **«Включить живые обои»**. На рабочем столе
-   появится слой под окнами. Меняйте настройки и нажимайте
-   **«Обновить обои»**, чтобы применить их сразу; при закрытии окна
-   настройки слой продолжает работать в фоне.
-4. **F11** или кнопка **«Экран»** — полноэкранный просмотр.
-   **Esc** — вернуться к настройкам.
+1. Click **"Open"** and select a video or image, or drag and drop a file into the window. The **"Demo"** button launches the built-in scene.
+2. Adjust the resolution, font, characters, and color using the panel on the right.
+3. In the **"Wallpaper"** menu, enable **"Enable live wallpaper"**. A layer will appear on the desktop behind
+   other windows. Change settings and click **"Update wallpaper"** to apply them immediately. When the settings
+   window is closed, the wallpaper layer continues running in the background.
+5. **F11** or the **"Screen"** button opens fullscreen preview.
+   Press **Esc** to return to the settings.
 
-Горячие клавиши: `Ctrl+O` — открыть, `Ctrl+E` — экспорт,
-`Ctrl+S` — сохранить кадр, `Ctrl+F` / `F11` — полный экран,
-`Space` — пауза, `Ctrl+Q` — выход.
+Keyboard shortcuts: `Ctrl+O` — open, `Ctrl+E` — export,
+`Ctrl+S` — save frame, `Ctrl+F` / `F11` — fullscreen,
+`Space` — pause, `Ctrl+Q` — quit.
 
-### Автозапуск и фоновая работа
+### Autostart and background operation
 
-В меню «Обои» есть пункт **«Запускать обои при входе»** — создаётся
-файл `~/.config/autostart/ascii-wall.desktop`, который запускает обычный
-слой обоев X11 (`--desktop-proto`), без окна настроек на весь экран.
+The **"Start wallpaper on login"** option in the "Wallpaper" menu creates a file
+at "~/.config/autostart/ascii-wall.desktop", which launches the regular X11 
+wallpaper layer ("--desktop-proto") without opening the fullscreen settings window.
 
-Живой слой обоев работает отдельным процессом: закрытие окна настроек
-его не останавливает. Открыв приложение снова, вы можете обновить обои
-кнопкой **«Обновить обои»** (настройки применяются сразу, без перезапуска)
-или остановить слой через **«Остановить живые обои»**.
+The live wallpaper layer runs as a separate process: closing the settings window does 
+not stop it. When you reopen the application, you can update the wallpaper using the **"Update wallpaper"** button (settings are applied immediately, without restarting), or stop the layer using **"Stop live wallpaper"**.
 
-### Питание от батареи
+### Battery power
 
-Состояние питания определяется через `/sys/class/power_supply/AC*`.
-На батарее действуют ограничения:
+Power status is detected via `/sys/class/power_supply/AC*`.
 
-| Параметр | На батарее | На сети |
+| Parameter | On battery | Plugged in |
 |---|---|---|
-| Полотно | до 1280×720 | без ограничений |
-| Частота | до 12 fps | без ограничений |
-| Эффекты | искры, bloom и зерно выключены | как в настройках |
+| Resolution | up to 1280×720 | unlimited |
+| FPS | up to 12 fps | unlimited |
+| Effects | sparks, bloom, and grain disabled | as configured |
 
-Ограничения применяются к рабочей копии настроек; в конфиге и интерфейсе
-остаются ваши значения. Текущий режим виден в меню «Обои», там же есть
-отдельный пункт **«Оптимизация от батареи»** — его можно выключить, и
-тогда приложение будет работать в полном качестве и на аккумуляторе.
-Отключить ограничения можно и переменной окружения:
+
+These limits are applied to a working copy of the settings; your values remain unchanged in the configuration file and interface. The current mode is displayed in the "Wallpaper" menu, which also includes a separate **"Battery optimization"** option. It can be disabled to run the application at full quality even on battery power.
 
 ```bash
 ASCII_WALL_NO_POWER_LIMIT=1 ./run.sh
 ```
 
-## Командная строка
+## Command line
 
 ```bash
-python3 -m ascii_wall video.mp4                  # GUI с видео
-python3 -m ascii_wall demo                       # демо-сцена
-python3 -m ascii_wall video.mp4 --live           # сразу на весь экран
-python3 -m ascii_wall video.mp4 --desktop-proto  # слой обоев (X11)
-python3 -m ascii_wall video.mp4 --export out.mp4 # офлайн-рендер
-python3 -m ascii_wall video.mp4 --terminal       # ASCII в терминале
+python3 -m ascii_wall video.mp4                  # GUI with video
+python3 -m ascii_wall demo                       # demo-scene
+python3 -m ascii_wall video.mp4 --live           # fullscreen immediately
+python3 -m ascii_wall video.mp4 --desktop-proto  # wallpaper layer (X11)
+python3 -m ascii_wall video.mp4 --export out.mp4 # offline-render
+python3 -m ascii_wall video.mp4 --terminal       # ASCII in terminal
 ```
 
-Полезные флаги: `--fps`, `--canvas 1920x1080`, `--font-size`,
-`--preset "Неон"`, `--start`, `--end`, `--config путь/к/config.json`.
+Useful flags: `--fps`, `--canvas 1920x1080`, `--font-size`,
+`--preset "Neon"`, `--start`, `--end`, `--config path/to/config.json`.
 
-## Как это работает
+## How it works
 
-- Кадры читает `ffmpeg`, при наличии — через VAAPI
-  (`/dev/dri/renderD*`), с откатом на программное декодирование.
-  Фильтры `fps` и `scale` работают в один поток: для 12–15 кадров/с
-  это заметно дешевле, чем занимать все ядра.
-- Источник отдаёт кадр с разрешением под сетку символов, а не в полном
-  1080p/4K: лишние пиксели всё равно усредняются в ячейки.
-- `AsciiEngine` уменьшает кадр до сетки символов, считает яркость и цвет
-  ячеек, выбирает глиф и собирает итоговое изображение.
-- Окно обоев — обычное GTK4-окно без рамки, которому через X11
-  выставляются `_NET_WM_WINDOW_TYPE_DESKTOP`, `STICKY`,
-  `SKIP_TASKBAR`, `SKIP_PAGER` и пустая input-форма. Поэтому оно не
-  забирает фокус и не мешает кликам по рабочему столу.
-- Положение и размер подгоняются под `_NET_WORKAREA`, чтобы не залезать
-  под панель и док.
-- Когда обои полностью закрыты развёрнутым или полноэкранным окном,
-  рендер останавливается.
+- Frames are read by `ffmpeg`, using VAAPI (`/dev/dri/renderD*`)
+  when available, with fallback to software decoding.
+- The `fps` and `scale` filters run in a single thread: at 12–15 fps,
+   this is significantly cheaper than using all CPU cores.
+- The source provides frames at a resolution suited to the
+  character grid, rather than full 1080p/4K resolution — excess
+  pixels would be averaged into character cells anyway.
+- `AsciiEngine` downsamples the frame to the character grid, calculates
+  the brightness and color of each cell, selects a glyph, and assembles the final image.
+- The wallpaper window is a regular frameless GTK4 window. X11 properties `_NET_WM_WINDOW_TYPE_DESKTOP`,
+   `STICKY`, `SKIP_TASKBAR`, `SKIP_PAGER`, and an empty input shape are applied to it. This means it does not steal focus or interfere with desktop clicks.
+- Its position and size are adjusted to fit `_NET_WORKAREA`, so it does not extend underneath the panel or dock.
+- Rendering stops when the wallpaper is fully covered by a maximized or fullscreen window.
 
-Обои не меняют настройки GNOME и не трогают настоящие файлы обоев:
-это отдельный слой, который можно выключить в любой момент. Слой живёт
-отдельным процессом, поэтому закрытие окна настроек его не останавливает;
-PID хранится в кэше приложения, чтобы GUI мог снова найти и остановить обои.
+The wallpaper does not modify GNOME settings or touch your actual wallpaper 
+files: it is a separate layer that can be disabled at any time. The layer runs 
+in a separate process, so closing the settings window does not stop it. 
+The PID is stored in the application's cache so the GUI can locate and stop the wallpaper layer again.
 
-## Производительность
 
-Замеры на 12-ядерной машине, источник 1920×1080 H.264, 15 fps,
-полотно 1280×720:
+## Performance
 
-| Режим декодирования | ffmpeg | Python-рендер | Итого |
+Measurements on a 6-core machine, 1920×1080 H.264 source at 15 fps, canvas resolution 1280×720:
+
+| Decoding mode | ffmpeg | Python-render | Total |
 |---|---|---|---|
-| VAAPI + `-filter_threads 1` | ~9 % ядра | ~9 % ядра | ~18 % одного ядра |
-| Программное, `-threads 2` | ~24 % ядра | ~9 % ядра | ~33 % одного ядра |
+| VAAPI + `-filter_threads 1` | ~9 % of core | ~9 % of ядра | ~18 % of one core |
+| Software, `-threads 2` | ~24 % of core | ~9 % of core | ~33 % of one core |
 
-~18–33 % одного ядра — это примерно 1,5–3 % суммарной загрузки
-12-ядерного CPU. Если аппаратное декодирование недоступно или ломается,
-приложение само переходит на программное. Принудительно отключить VAAPI:
+~18–33% of one core is approximately 1.5–3% of the total CPU load on a 12-core CPU.
+If hardware decoding is unavailable or fails, the application automatically 
+switches to software decoding. To force-disable VAAPI:
 
 ```bash
 ASCII_WALL_NO_HW=1 ./run.sh
 ```
 
-Если в системе несколько GPU, узел VAAPI можно выбрать явно, а таймаут
-ожидания кадра от `ffmpeg` увеличить для очень медленных источников:
+If your system has multiple GPUs, you can explicitly select the VAAPI
+device and increase the frame read timeout for very slow sources:
 
 ```bash
 ASCII_WALL_RENDER_NODE=/dev/dri/renderD129 ./run.sh
 ASCII_WALL_READ_TIMEOUT=8 ./run.sh
 ```
 
-## Ограничения
+## Limitations
 
-- Слой «живых обоев» использует X11-свойства окна. На Wayland он
-  недоступен; GUI и предпросмотр при этом работают.
-- Трёх- и четырёхпальцевые жесты в GNOME на Xorg не поддерживаются самим
-  окружением — это не связано с приложением.
-- Контекстное меню рабочего стола с пунктом запуска обоев пока не
-  добавлено.
+- The live wallpaper layer relies on X11 window properties.
+  It is not available on Wayland, although the GUI and preview still work.
+- Three- and four-finger gestures in GNOME on Xorg are not supported
+  by the desktop environment itself — this is unrelated to the application.
+- A desktop context-menu entry for launching the wallpaper has not yet been implemented.
 
-## Структура
+## Project structure
 
 ```
 ascii_wall/
-  engine.py       рендер ASCII-полотна
-  pipeline.py     поток кадров, пейсинг, переключение настроек
-  sources.py      видео/камера/картинка/демо через ffmpeg
-  power.py        ограничения на батарее
-  live.py         фоновая работа обоев: PID, перезагрузка, автозапуск
-  x11desk.py      X11-слой: desktop-окно, клики сквозь, рабочая область
-  ui/             GTK4-интерфейс, предпросмотр, диалоги
-tests/            unit-тесты
+  engine.py       render ASCII-canvas
+  pipeline.py     frame pipeline, pacing, settings switching
+  sources.py      video/camera/image/demo via ffmpeg
+  power.py        battery power limits
+  live.py         background wallpaper: PID, reload, autostart
+  x11desk.py      X11 layer: desktop window, click-through, work area
+  ui/             GTK4 interface, preview, dialogs
+tests/            unit tests
 ```
 
-## Тесты
+## Tests
 
 ```bash
 python3 -m unittest discover -s tests -q
 ```
 
-## Лицензия
+## License
 
-MIT — см. [LICENSE](LICENSE).
+MIT — see. [LICENSE](LICENSE).
