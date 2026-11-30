@@ -260,6 +260,11 @@ class Pipeline:
             ctx["time"] = source.position
             try:
                 with self._lock:
+                    # Пока ждали кадр, configure() мог заменить источник или
+                    # движок. Старым engine такой кадр рисовать нельзя.
+                    if source is not self.source or engine is not self.engine:
+                        self._needs_render = True
+                        continue
                     out = engine.render(frame, ctx)
                     self.frame = out.copy()
                     self.version += 1
@@ -294,4 +299,6 @@ class Pipeline:
                 self.source.stop()
                 self.source = None
         if self._thread and self._thread.is_alive():
-            self._thread.join(timeout=2.0)
+            self._thread.join(timeout=5.0)
+        if self._thread and self._thread.is_alive():
+            self.error = "Поток рендера не завершился"
