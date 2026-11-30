@@ -145,7 +145,7 @@ Measurements on a 6-core machine, 1920×1080 H.264 source at 15 fps, canvas reso
 
 | Decoding mode | ffmpeg | Python-render | Total |
 |---|---|---|---|
-| VAAPI + `-filter_threads 1` | ~9 % of core | ~9 % of ядра | ~18 % of one core |
+| VAAPI + `-filter_threads 1` | ~9 % of core | ~9 % of core | ~18 % of one core |
 | Software, `-threads 2` | ~24 % of core | ~9 % of core | ~33 % of one core |
 
 ~18–33% of one core is approximately 1.5–3% of the total CPU load on a 12-core CPU.
