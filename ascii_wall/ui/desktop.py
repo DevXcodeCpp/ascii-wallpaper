@@ -119,7 +119,10 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         self._xid = xid
         # PID-файл переживает закрытие GUI: по нему окно настроек снова
         # находит фоновые обои и может их обновить или остановить.
-        live.claim()
+        try:
+            live.claim()
+        except OSError:
+            pass
 
         ok = x11desk.set_desktop_window(xid)
         x, y, w, h = self._geo
@@ -319,6 +322,25 @@ def run_desktop(settings: Settings, click_through: bool = True,
     if not x11desk.available():
         print("Режим обоев работает только в X11-сессии.", file=sys.stderr)
         return 3
+    # Один слой на пользователя: автозапуск и ручной запуск не должны
+    # создавать два конкурирующих desktop-окна. Блокировка атомарна и
+    # снимается ядром автоматически, даже при аварийном завершении.
+    if not live.acquire_lock():
+        other = live.running()
+        if other is not None:
+            print(f"Слой обоев уже запущен (PID {other}).", file=sys.stderr)
+        else:
+            print("Слой обоев уже запускается.", file=sys.stderr)
+        return 0
+    try:
+        other = live.claim_if_free()
+    except OSError as exc:
+        print(f"Не удалось записать PID обоев: {exc}", file=sys.stderr)
+        other = None
+    if other is not None:
+        print(f"Слой обоев уже запущен (PID {other}).", file=sys.stderr)
+        live.release_lock()
+        return 0
     # До установки обработчика GLib сигнал обновления не должен убивать
     # процесс, если GUI попросит перечитать настройки слишком рано.
     try:
@@ -330,4 +352,8 @@ def run_desktop(settings: Settings, click_through: bool = True,
     cap_canvas_to_display(settings)
     app = DesktopApp(settings, click_through, config_path or CONFIG_FILE,
                      show_status)
-    return app.run([])
+    try:
+        return app.run([])
+    finally:
+        live.release(os.getpid())
+        live.release_lock()

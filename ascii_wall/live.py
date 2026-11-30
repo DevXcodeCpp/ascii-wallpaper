@@ -16,8 +16,13 @@ from pathlib import Path
 from .settings import CACHE_DIR, CONFIG_FILE
 
 PID_FILE = CACHE_DIR / "desktop.pid"
+LOCK_FILE = CACHE_DIR / "desktop.lock"
 AUTOSTART_FILE = (Path(os.environ.get("XDG_CONFIG_HOME", "~/.config")).expanduser()
                   / "autostart" / "ascii-wall.desktop")
+
+# Дескриптор flock держим открытым всё время жизни слоя обоев: ядро снимает
+# блокировку само, даже если процесс упал через kill -9.
+_lock_fd: int | None = None
 
 _RELOAD_SIGNAL = getattr(signal, "SIGHUP", signal.SIGTERM)
 _PROC = Path("/proc")
@@ -102,6 +107,66 @@ def claim(pid: int | None = None, path: Path | None = None) -> Path:
     tmp.write_text(str(pid), encoding="ascii")
     tmp.replace(path)
     return path
+
+
+def acquire_lock(path: Path | None = None) -> bool:
+    """Занять эксклюзивную блокировку слоя обоев.
+
+    Проверка PID-файла и последующая запись неатомарны: два одновременных
+    запуска (автозапуск и ручной) могли оба увидеть «свободно». flock на
+    отдельном файле закрывает эту гонку, а ядро снимает блокировку при
+    завершении процесса, поэтому отдельного stale-состояния не остаётся.
+    """
+    global _lock_fd
+    if _lock_fd is not None:
+        return True
+    path = Path(path) if path else LOCK_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        import fcntl
+    except ImportError:  # не POSIX — полагаемся на проверку PID-файла
+        return True
+    fd = os.open(path, os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return False
+    _lock_fd = fd
+    return True
+
+
+def release_lock() -> None:
+    """Отпустить блокировку (в основном для тестов и корректного выхода)."""
+    global _lock_fd
+    if _lock_fd is None:
+        return
+    try:
+        import fcntl
+        fcntl.flock(_lock_fd, fcntl.LOCK_UN)
+    except Exception:
+        pass
+    try:
+        os.close(_lock_fd)
+    except OSError:
+        pass
+    _lock_fd = None
+
+
+def claim_if_free(pid: int | None = None,
+                  path: Path | None = None) -> int | None:
+    """Занять PID-файл, если обои ещё не запущены.
+
+    Возвращает PID уже работающего слоя или None, если удалось занять файл.
+    Нужно, чтобы автозапуск и ручной запуск не создавали два слоя обоев.
+    """
+    path = Path(path) if path else PID_FILE
+    pid = int(pid if pid is not None else os.getpid())
+    other = running(path)
+    if other is not None and other != pid:
+        return other
+    claim(pid, path)
+    return None
 
 
 def release(pid: int | None = None, path: Path | None = None) -> None:
