@@ -10,6 +10,7 @@ import copy
 import dataclasses
 import json
 import os
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -130,18 +131,39 @@ class Settings:
 
     # ---- файлы -----------------------------------------------------------
     def save(self, path: Path | None = None) -> Path:
+        """Атомарно сохранить настройки.
+
+        Фоновый слой читает config.json раз в секунду. Прямая запись могла
+        дать ему недописанный JSON и сбросить обои на defaults, поэтому
+        пишем во временный файл и подменяем его через os.replace.
+        """
         path = Path(path) if path else CONFIG_FILE
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(self.to_json(), encoding="utf-8")
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+        tmp.write_text(self.to_json(), encoding="utf-8")
+        os.replace(tmp, path)
         return path
 
     @classmethod
-    def load(cls, path: Path | None = None) -> "Settings":
+    def try_load(cls, path: Path | None = None) -> "Settings | None":
+        """Прочитать настройки или вернуть None, не подменяя их defaults."""
         path = Path(path) if path else CONFIG_FILE
         try:
             return cls.from_dict(json.loads(path.read_text(encoding="utf-8")))
         except Exception:
-            return cls()
+            return None
+
+    @classmethod
+    def load(cls, path: Path | None = None, retries: int = 0,
+             delay: float = 0.05) -> "Settings":
+        path = Path(path) if path else CONFIG_FILE
+        for attempt in range(max(1, retries + 1)):
+            loaded = cls.try_load(path)
+            if loaded is not None:
+                return loaded
+            if attempt < retries:
+                time.sleep(delay)
+        return cls()
 
     # ---- удобные производные --------------------------------------------
     @property

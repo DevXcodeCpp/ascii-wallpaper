@@ -160,11 +160,15 @@ class WallpaperWindow(Gtk.ApplicationWindow):
             return True
         if mtime == self._cfg_mtime:
             return True
-        self._cfg_mtime = mtime
         try:
-            fresh = Settings.load(self._config_path)
+            fresh = Settings.try_load(self._config_path)
         except Exception:
+            fresh = None
+        if fresh is None:
+            # Файл мог читаться в момент замены/записи. Не трогаем текущие
+            # настройки и повторим на следующем тике.
             return True
+        self._cfg_mtime = mtime
         cap_canvas_to_display(fresh)
         fresh.status = self.show_status
         self.settings = fresh
