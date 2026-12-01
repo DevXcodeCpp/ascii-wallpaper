@@ -88,6 +88,40 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(tuple(int(v) for v in bgra[0, 0]), (3, 2, 1, 255))
 
 
+class OutputStageTests(unittest.TestCase):
+    def _render(self, **kwargs):
+        s = small_settings(**kwargs)
+        _, engine = build_renderer(s)
+        frame = np.full((engine.out_h, engine.out_w, 3), 90, np.uint8)
+        return engine.render(frame, {"time": 0.0})
+
+    def test_output_brightness_raises_pixel_values(self):
+        base = self._render(output_brightness=1.0)
+        bright = self._render(output_brightness=1.6)
+        self.assertGreater(float(bright.mean()), float(base.mean()) * 1.25,
+                           "яркость вывода должна поднимать яркость пикселей")
+
+    def test_output_contrast_widens_range(self):
+        s = small_settings(output_brightness=1.0, output_contrast=1.6,
+                           output_gamma=1.0)
+        _, engine = build_renderer(s)
+        arr = np.array([[[64, 64, 64], [192, 192, 192]]], np.uint8)
+        out = engine._apply_output(arr)
+        self.assertGreater(int(out[0, 1, 0]) - int(out[0, 0, 0]), 128)
+
+    def test_output_gamma_lifts_midtones(self):
+        normal = self._render(output_brightness=1.0, output_gamma=1.0)
+        lifted = self._render(output_brightness=1.0, output_gamma=2.0)
+        self.assertGreater(float(lifted.mean()), float(normal.mean()))
+
+    def test_identity_lut_does_not_touch_frame(self):
+        s = small_settings(output_brightness=1.0, output_contrast=1.0,
+                           output_gamma=1.0)
+        _, engine = build_renderer(s)
+        arr = np.array([[[10, 120, 250]]], np.uint8)
+        self.assertIs(engine._apply_output(arr), arr)
+
+
 class SettingsTests(unittest.TestCase):
     def test_roundtrip(self):
         s = small_settings(title="Привет", brightness=1.3)

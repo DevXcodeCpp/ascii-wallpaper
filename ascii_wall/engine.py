@@ -103,6 +103,8 @@ class AsciiEngine:
 
         self._buf16: np.ndarray | None = None
         self._out8: np.ndarray | None = None
+        self._out_lut: np.ndarray | None = None
+        self._out_lut_key: tuple[float, float, float] | None = None
         self.profile = False
         self.timings: dict[str, float] = {}
         self.reset()
@@ -266,6 +268,7 @@ class AsciiEngine:
         alpha = self.atlas.alpha[idx]                     # (rows, cols, ch, cw)
         alpha = alpha.transpose(0, 2, 1, 3).reshape(h, w)
         out8 = self._compose(alpha, c8)
+        out8 = self._apply_output(out8)
         self._t('compose', _t0)
         _t0 = time.perf_counter()
 
@@ -300,6 +303,34 @@ class AsciiEngine:
         self._t('status', _t0)
         self._last_rgb = out8
         return out8
+
+    # ------------------------------------------------------------------
+    def _apply_output(self, rgb: np.ndarray) -> np.ndarray:
+        """Яркость/контраст/гамма готового изображения, а не выбора символов.
+
+        Раньше `brightness` умножала только уровень, по которому выбирается
+        глиф: картинка почти не светлела, менялось лишь распределение
+        символов. Здесь параметры применяются к пикселям через LUT — это
+        дёшево и предсказуемо.
+        """
+        s = self.s
+        b = float(np.clip(s.output_brightness, 0.05, 4.0))
+        c = float(np.clip(s.output_contrast, 0.05, 4.0))
+        g = float(np.clip(s.output_gamma, 0.05, 4.0))
+        key = (round(b, 3), round(c, 3), round(g, 3))
+        if key != self._out_lut_key or self._out_lut is None:
+            x = np.arange(256, dtype=np.float32) * (1.0 / 255.0)
+            y = (x - 0.5) * c + 0.5
+            y = np.clip(y, 0.0, 1.0)
+            if abs(g - 1.0) > 1e-3:
+                # gamma > 1 поднимает средние тона, < 1 — опускает.
+                y = np.power(y, 1.0 / g)
+            y = np.clip(y * b, 0.0, 1.0)
+            self._out_lut = np.clip(y * 255.0 + 0.5, 0, 255).astype(np.uint8)
+            self._out_lut_key = key
+        if key == (1.0, 1.0, 1.0):
+            return rgb
+        return self._out_lut[rgb]
 
     # ------------------------------------------------------------------
     def _cell_bloom(self, colors: np.ndarray) -> np.ndarray:

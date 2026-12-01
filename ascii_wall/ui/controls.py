@@ -22,9 +22,12 @@ SLIDER_LABELS = {
     "speed": "Скорость",
     "fps": "Кадров в секунду",
     "font_size": "Размер символа, px",
-    "brightness": "Яркость",
-    "contrast": "Контраст",
-    "gamma": "Гамма",
+    "brightness": "Экспозиция символов",
+    "contrast": "Контраст символов",
+    "gamma": "Гамма символов",
+    "output_brightness": "Яркость изображения",
+    "output_contrast": "Контраст изображения",
+    "output_gamma": "Гамма изображения",
     "sparkle": "Снег и искры",
     "smoothing": "Сглаживание во времени",
     "dither_strength": "Сила дизеринга",
@@ -81,6 +84,7 @@ class SettingsPanel(Gtk.ScrolledWindow):
         self._build_source(outer, canvases)
         self._build_grid(outer, canvases)
         self._build_tone(outer)
+        self._build_output(outer)
         self._build_color(outer)
         self._build_effects(outer)
         self._build_overlay(outer)
@@ -355,8 +359,10 @@ class SettingsPanel(Gtk.ScrolledWindow):
         body.append(self._grid_label)
 
     def _build_tone(self, parent):
-        body = self._section(parent, "Яркость и символы")
-        self._scale(body, "brightness", 0.2, 2.0, 0.01, "{:.2f}")
+        body = self._section(parent, "Символы и тон")
+        self._scale(body, "brightness", 0.2, 2.0, 0.01, "{:.2f}",
+                    hint="Сдвигает, какие символы выбираются для теней и света. "
+                         "На яркость пикселей не влияет — см. раздел «Вывод».")
         self._scale(body, "contrast", 0.4, 2.2, 0.01, "{:.2f}")
         self._scale(body, "gamma", 0.3, 3.0, 0.01, "{:.2f}")
         self._scale(body, "sparkle", 0.0, 1.0, 0.01, "{:.2f}",
@@ -365,6 +371,15 @@ class SettingsPanel(Gtk.ScrolledWindow):
                     hint="Сглаживание во времени: меньше мерцания.")
         self._dropdown(body, "dither", DITHERS, "Дизеринг")
         self._scale(body, "dither_strength", 0.0, 1.0, 0.01, "{:.2f}")
+
+    def _build_output(self, parent):
+        body = self._section(parent, "Вывод")
+        self._scale(body, "output_brightness", 0.2, 2.0, 0.01, "{:.2f}",
+                    hint="Яркость готового изображения. 1.00 — без изменений.")
+        self._scale(body, "output_contrast", 0.5, 2.0, 0.01, "{:.2f}",
+                    hint="Контраст готового изображения вокруг среднего тона.")
+        self._scale(body, "output_gamma", 0.3, 3.0, 0.01, "{:.2f}",
+                    hint="Больше 1 — светлее средние тона, меньше 1 — темнее.")
 
     def _build_color(self, parent):
         body = self._section(parent, "Цвет")

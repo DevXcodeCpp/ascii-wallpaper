@@ -17,7 +17,9 @@ a demo into an animated character canvas right on your desktop.
 ## Features
 - **Sources:** video file, image, camera, built-in demo.
 - Live desktop layer. A separate X11 "DESKTOP"-type window sits behind all other windows. DING icons remain on top and clickable, and mouse clicks pass through the wallpaper.
-- **All settings in the GUI:** resolution, font, character set, brightness, contrast, gamma, color, dithering, effects, and more. Changes are applied on the fly, without restarting.
+- **All settings in the GUI:** resolution, font, character set, output brightness, contrast and gamma, symbol exposure, color, dithering, effects, and more. Changes are applied on the fly, without restarting.
+- **Russian and English UI.** The language is selected in application settings; by default it follows the system locale.
+- **Application settings:** language, autostart, battery mode, pause when covered, and dependency check live in a separate window (gear icon in the header or `Ctrl+,`).
 - **Presets:** "Winter Night", "Green Terminal", "Neon", "Matrix", "Newspaper", "Dots", "No Effects". Custom presets can be saved.
 - **Export:** a video segment to ".mp4", ".webm", ".gif", or a PNG sequence; save individual frames.
 - **Resource efficiency:** VAAPI hardware decoding with software fallback, "-filter_threads 1", frame rate limiting, and rendering stops when the wallpaper is covered by a window.
