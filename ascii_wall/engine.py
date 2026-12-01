@@ -161,7 +161,6 @@ class AsciiEngine:
         """Кадр -> (индексы символов, яркость 0..1, цвета ячеек 0..255)."""
         s = self.s
         rows, cols = self.rows, self.cols
-        h, w = self.out_h, self.out_w
 
         if frame.ndim == 2:
             frame = np.repeat(frame[..., None], 3, axis=2)
@@ -344,7 +343,6 @@ class AsciiEngine:
         """alpha * color (+ фон). Планарная uint16-арифметика, без float."""
         h, w = self.out_h, self.out_w
         ch, cw = self.atlas.cell_h, self.atlas.cell_w
-        rows, cols = self.rows, self.cols
         if self._buf16 is None or self._buf16.shape[1:] != (h, w):
             self._buf16 = np.empty((3, h, w), np.uint16)
             self._out8 = np.empty((h, w, 3), np.uint8)

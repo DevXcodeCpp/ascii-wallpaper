@@ -15,7 +15,7 @@ from typing import Optional
 import numpy as np
 from PIL import Image, ImageOps
 
-from .settings import CACHE_DIR, Settings
+from .settings import Settings
 
 
 # ---------------------------------------------------------------------------
@@ -599,7 +599,6 @@ class DemoSource(FrameSource):
     def _paint_tree(self, sky: np.ndarray, cx: float, base_y: float,
                     height: float, halfw: float, tiers: int,
                     depth: float) -> None:
-        h, w = self._h, self._w
         x, y = self._x, self._y
         ty = (base_y - y) / height
         valid = (ty >= 0.0) & (ty <= 1.0)

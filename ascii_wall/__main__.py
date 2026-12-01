@@ -10,7 +10,6 @@
 from __future__ import annotations
 
 import argparse
-import os
 import sys
 from pathlib import Path
 
@@ -94,6 +93,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="рисовать строку статуса на обоях")
     p.add_argument("--config", help="альтернативный файл настроек")
     p.add_argument("--version", action="store_true", help="показать версию")
+    p.add_argument("--check", action="store_true",
+                   help="проверить зависимости (ffmpeg, GTK4, numpy) и выйти")
     return p
 
 
@@ -104,6 +105,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.version:
         print(f"ASCII Wallpaper {__version__}")
         return 0
+    if args.check:
+        from .deps import check_dependencies, format_report
+
+        items = check_dependencies()
+        print(format_report(items))
+        return 0 if all(d.ok for d in items) else 1
 
     config_path = Path(args.config).expanduser() if args.config else None
     settings = Settings.load(config_path) if config_path else Settings.load()
@@ -168,12 +175,24 @@ def main(argv: list[str] | None = None) -> int:
         settings.source_kind = "demo"
 
     if args.desktop:
-        from .ui.desktop import run_desktop
+        try:
+            from .ui.desktop import run_desktop
+        except ImportError as exc:
+            from .deps import gtk_error_message
+
+            print(gtk_error_message(exc), file=sys.stderr)
+            return 4
 
         return run_desktop(settings, click_through=not args.no_click_through,
                            show_status=bool(args.status), config_path=config_path)
 
-    from .ui.window import run_app
+    try:
+        from .ui.window import run_app
+    except ImportError as exc:
+        from .deps import gtk_error_message
+
+        print(gtk_error_message(exc), file=sys.stderr)
+        return 4
 
     return run_app(settings, fullscreen=args.live, config_path=config_path)
 

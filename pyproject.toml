@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ascii-wallpaper"
+version = "1.0.0"
+description = "Живые цветные ASCII-обои для Linux: видео, камера, картинка и демо"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "DevXcodeCpp"}]
+dependencies = [
+    "numpy>=1.24",
+    "Pillow>=10.0",
+]
+
+[project.optional-dependencies]
+dev = ["ruff>=0.6"]
+
+[project.scripts]
+ascii-wall = "ascii_wall.__main__:main"
+
+[tool.setuptools]
+packages = ["ascii_wall", "ascii_wall.ui"]
+
+[tool.setuptools.package-data]
+"ascii_wall.ui" = ["*.css"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+ignore = ["E501"]

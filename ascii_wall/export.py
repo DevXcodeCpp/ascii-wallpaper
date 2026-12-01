@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import subprocess
 import threading
 from pathlib import Path
@@ -12,7 +11,6 @@ from typing import Callable, Iterator, Optional
 import numpy as np
 from PIL import Image
 
-from .engine import AsciiEngine
 from .pipeline import build_renderer
 from .settings import Settings
 from .sources import DemoSource, ffmpeg_bin, ffprobe_duration

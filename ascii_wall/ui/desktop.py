@@ -20,7 +20,8 @@ import sys
 
 from gi.repository import Gdk, GdkX11, Gio, GLib, Gtk
 
-from .. import live, power, x11desk
+from .. import live, power
+from ..desktop_backend import DesktopBackend, select_backend
 from ..pipeline import Pipeline
 from ..settings import CONFIG_FILE, Settings
 from .preview import Preview
@@ -51,10 +52,10 @@ def _screen_bbox() -> tuple[int, int, int, int]:
     return x0, y0, x1 - x0, y1 - y0
 
 
-def _target_geometry() -> tuple[int, int, int, int]:
+def _target_geometry(backend: DesktopBackend) -> tuple[int, int, int, int]:
     """Куда цеплять окно обоев: рабочая область внутри общего экрана."""
     sx, sy, sw, sh = _screen_bbox()
-    wa = x11desk.work_area()
+    wa = backend.work_area()
     if wa:
         wx, wy, ww, wh = wa
         x0, y0 = max(sx, wx), max(sy, wy)
@@ -77,9 +78,11 @@ def _surface_xid(window: Gtk.Window) -> int:
 class WallpaperWindow(Gtk.ApplicationWindow):
     def __init__(self, app: Gtk.Application, settings: Settings,
                  click_through: bool = True, config_path=None,
-                 show_status: bool = False):
+                 show_status: bool = False,
+                 backend: DesktopBackend | None = None):
         super().__init__(application=app, title="ASCII-обои")
         self.settings = settings
+        self.backend = backend or select_backend()
         self.pipeline = Pipeline(settings)
         self.show_status = show_status
         self._config_path = config_path
@@ -92,7 +95,7 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         self.set_decorated(False)
         self.set_resizable(False)
 
-        self._geo = _target_geometry()
+        self._geo = _target_geometry(self.backend)
         self.set_default_size(max(320, self._geo[2]), max(200, self._geo[3]))
         self.view = Preview(self.pipeline, cover=True)
         self.set_child(self.view)
@@ -124,7 +127,7 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         except OSError:
             pass
 
-        ok = x11desk.set_desktop_window(xid)
+        ok = self.backend.attach(xid)
         x, y, w, h = self._geo
         print(f"desktop-окно: xid=0x{xid:x}  экран={w}x{h}  подсказки={'да' if ok else 'нет'}",
               flush=True)
@@ -138,10 +141,10 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         xid = _surface_xid(self) or self._xid
         self._xid = xid
         # WM_HINTS GTK выставляет при показе — перекрываем уже после map.
-        x11desk.set_desktop_window(xid)
-        x11desk.set_focusable(xid, False)
-        x11desk.set_click_through(xid, self._click_through)
-        x11desk.move_resize(xid, *self._geo)
+        self.backend.attach(xid)
+        self.backend.set_focusable(xid, False)
+        self.backend.set_click_through(xid, self._click_through)
+        self.backend.move_resize(xid, *self._geo)
         print(f"клики сквозь окно: {'да' if self._click_through else 'нет'}",
               flush=True)
         self._tick_ms = self._tick_interval()
@@ -210,20 +213,20 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         """Держим окно в рабочей области: панель/док могут менять её на лету."""
         if self._closing:
             return False
-        target = _target_geometry()
+        target = _target_geometry(self.backend)
         if target != self._geo:
             self._geo = target
-            x11desk.move_resize(self._xid, *target)
+            self.backend.move_resize(self._xid, *target)
             print(f"рабочая область изменилась: {target[2]}x{target[3]}+{target[0]}+{target[1]}",
                   flush=True)
             return True
-        geo = x11desk.get_geometry(self._xid)
+        geo = self.backend.get_geometry(self._xid)
         if geo is None:
             return True
         x, y, w, h = geo
         tx, ty, tw, th = target
         if (w, h) != (tw, th) or (x, y) != (tx, ty):
-            x11desk.move_resize(self._xid, tx, ty, tw, th)
+            self.backend.move_resize(self._xid, tx, ty, tw, th)
             print(f"геометрия дотянута: {w}x{h} -> {tw}x{th}", flush=True)
         if os.environ.get("ASCII_WALL_DEBUG"):
             st = self.pipeline.status()
@@ -234,7 +237,7 @@ class WallpaperWindow(Gtk.ApplicationWindow):
     # ------------------------------------------------------------------
     def _toggle_click_through(self) -> bool:
         self._click_through = not self._click_through
-        x11desk.set_click_through(self._xid, self._click_through)
+        self.backend.set_click_through(self._xid, self._click_through)
         print(f"клики сквозь окно: {'да' if self._click_through else 'нет'}",
               flush=True)
         return True
@@ -253,7 +256,7 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         """Окно на весь экран => обои не видны, рендер можно остановить."""
         if self._closing:
             return False
-        covered = x11desk.covered_by_window(self._xid)
+        covered = self.backend.covered_by_window(self._xid)
         if covered != self._covered:
             self._covered = covered
             self._sync_playing()
@@ -288,20 +291,23 @@ class WallpaperWindow(Gtk.ApplicationWindow):
 
 class DesktopApp(Gtk.Application):
     def __init__(self, settings: Settings, click_through: bool = True,
-                 config_path=None, show_status: bool = False):
+                 config_path=None, show_status: bool = False,
+                 backend: DesktopBackend | None = None):
         super().__init__(application_id="io.github.ascii_wall.desktop",
                          flags=Gio.ApplicationFlags.NON_UNIQUE)
         self.settings = settings
         self.click_through = click_through
         self.config_path = config_path
         self.show_status = show_status
+        self.backend = backend or select_backend()
         self.win: WallpaperWindow | None = None
 
     def do_activate(self) -> None:  # noqa: N802
         if self.win is None:
             self.win = WallpaperWindow(
                 self, self.settings, self.click_through,
-                config_path=self.config_path, show_status=self.show_status)
+                config_path=self.config_path, show_status=self.show_status,
+                backend=self.backend)
             self.win.connect("close-request", self.win.on_close_request)
             if not self.win.start():
                 self.quit()
@@ -318,9 +324,11 @@ class DesktopApp(Gtk.Application):
 
 
 def run_desktop(settings: Settings, click_through: bool = True,
-                show_status: bool = False, config_path=None) -> int:
-    if not x11desk.available():
-        print("Режим обоев работает только в X11-сессии.", file=sys.stderr)
+                show_status: bool = False, config_path=None,
+                backend: DesktopBackend | None = None) -> int:
+    backend = backend or select_backend()
+    if not backend.is_available():
+        print(backend.unsupported_reason, file=sys.stderr)
         return 3
     # Один слой на пользователя: автозапуск и ручной запуск не должны
     # создавать два конкурирующих desktop-окна. Блокировка атомарна и
@@ -351,7 +359,7 @@ def run_desktop(settings: Settings, click_through: bool = True,
     settings.status = bool(show_status)
     cap_canvas_to_display(settings)
     app = DesktopApp(settings, click_through, config_path or CONFIG_FILE,
-                     show_status)
+                     show_status, backend=backend)
     try:
         return app.run([])
     finally:

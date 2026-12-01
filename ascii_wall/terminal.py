@@ -13,7 +13,7 @@ from . import charsets
 from .engine import AsciiEngine
 from .glyphs import GlyphAtlas
 from .settings import Settings
-from .sources import DemoSource, make_source
+from .sources import make_source
 
 
 def _ansi_frame(idx: np.ndarray, colors: np.ndarray, chars: str,

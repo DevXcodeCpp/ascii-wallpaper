@@ -50,13 +50,27 @@ pip install -r requirements.txt
 ./run.sh
 ```
 
+Check that everything is present (GTK4, ffmpeg, numpy):
+
+```bash
+python3 -m ascii_wall --check
+```
+
+Install as a package with the `ascii-wall` command:
+
+```bash
+pip install -e .
+ascii-wall --check
+```
+
 Add the application to the **GNOME** application menu:
 
 ```bash
 ./install.sh
 ```
 
-A menu entry called "ASCII Wallpaper" will appear.
+An "ASCII Wallpaper" entry will appear, with a separate
+"Start wallpaper layer (X11)" action.
 Remove the launcher (settings and presets will remain):
 
 ```bash
