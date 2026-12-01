@@ -45,9 +45,13 @@ class AppSettingsTests(unittest.TestCase):
         self.assertFalse(again.remember_window)
         self.assertFalse(again.pause_when_covered)
 
+    def test_default_language_is_english(self):
+        self.assertEqual(Settings().language, "en")
+        self.assertEqual(Settings.from_dict({}).language, "en")
+
     def test_invalid_language_is_normalized(self):
-        self.assertEqual(Settings(language="klingon").language, "auto")
-        self.assertEqual(Settings.from_dict({"language": "xx"}).language, "auto")
+        self.assertEqual(Settings(language="klingon").language, "en")
+        self.assertEqual(Settings.from_dict({"language": "xx"}).language, "en")
 
 
 if __name__ == "__main__":

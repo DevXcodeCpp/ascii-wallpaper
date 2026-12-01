@@ -22,7 +22,7 @@ a demo into an animated character canvas right on your desktop.
 - Live desktop layer. A separate X11 "DESKTOP"-type window sits behind all other windows. DING icons remain on top and clickable, and mouse clicks pass through the wallpaper.
 - **All settings in the GUI:** resolution, font, character set, output brightness, contrast and gamma, symbol exposure, color, dithering, effects, and more. Changes are applied on the fly, without restarting.
 - **Flexible desktop caption:** the status line is rendered both in the preview and on live wallpaper. The template supports more than 40 placeholders and all setting fields.
-- **Russian and English UI.** The language is selected in application settings; by default it follows the system locale.
+- **Russian and English UI.** The language is selected in application settings; **English is used by default**, and Russian or automatic locale detection can be enabled there.
 - **Application settings:** language, autostart, battery mode, pause when covered, and dependency check live in a separate window (gear icon in the header or `Ctrl+,`).
 - **Presets:** "Winter Night", "Green Terminal", "Neon", "Matrix", "Newspaper", "Dots", "No Effects". Custom presets can be saved.
 - **Export:** a video segment to ".mp4", ".webm", ".gif", or a PNG sequence; save individual frames.

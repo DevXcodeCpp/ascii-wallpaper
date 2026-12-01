@@ -80,7 +80,7 @@ class Settings:
     remember_window: bool = True     # сохранять размер окна настроек
 
     # ---- интерфейс --------------------------------------------------------
-    language: str = "auto"           # auto | ru | en
+    language: str = "en"             # en | ru | auto
 
     # ---- оверлей ---------------------------------------------------------
     status: bool = True
@@ -96,7 +96,7 @@ class Settings:
     def __post_init__(self) -> None:
         # Старый конфиг или ручная правка могли дать неизвестный язык.
         if self.language not in ("auto", "ru", "en"):
-            self.language = "auto"
+            self.language = "en"        # по умолчанию интерфейс английский
 
     def copy(self) -> "Settings":
         return copy.deepcopy(self)
