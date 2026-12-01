@@ -89,9 +89,9 @@ Remove the launcher (settings and presets will remain):
 5. **F11** or the **"Screen"** button opens fullscreen preview.
    Press **Esc** to return to the settings.
 
-Keyboard shortcuts: `Ctrl+O` — open, `Ctrl+E` — export,
-`Ctrl+S` — save frame, `Ctrl+F` / `F11` — fullscreen,
-`Space` — pause, `Ctrl+Q` — quit.
+Keyboard shortcuts: `Ctrl+O` — open, `Ctrl+,` — settings,
+`Ctrl+E` — export, `Ctrl+S` — save frame,
+`Ctrl+F` / `F11` — fullscreen, `Space` — pause, `Ctrl+Q` — quit.
 
 ### Autostart and background operation
 

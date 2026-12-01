@@ -74,8 +74,13 @@ class Settings:
     vignette: float = 0.35           # 0 .. 1
     grain: float = 0.0               # 0 .. 1
 
-    # ---- питание ---------------------------------------------------------
+    # ---- питание и поведение ---------------------------------------------
     battery_saver: bool = True       # на батарее резать полотно и частоту
+    pause_when_covered: bool = True  # не рендерить, если обои закрыты окном
+    remember_window: bool = True     # сохранять размер окна настроек
+
+    # ---- интерфейс --------------------------------------------------------
+    language: str = "auto"           # auto | ru | en
 
     # ---- оверлей ---------------------------------------------------------
     status: bool = True
@@ -88,6 +93,11 @@ class Settings:
     window_h: int = field(default=900, compare=False)
 
     # ---------------------------------------------------------------------
+    def __post_init__(self) -> None:
+        # Старый конфиг или ручная правка могли дать неизвестный язык.
+        if self.language not in ("auto", "ru", "en"):
+            self.language = "auto"
+
     def copy(self) -> "Settings":
         return copy.deepcopy(self)
 

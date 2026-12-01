@@ -7,6 +7,7 @@ from typing import Callable
 from gi.repository import Gdk, Gtk
 
 from .. import charsets, fonts
+from ..i18n import tr
 from ..settings import Settings
 
 COLOR_MODES = [
@@ -127,7 +128,7 @@ class SettingsPanel(Gtk.ScrolledWindow):
         value = getattr(s, field)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         head = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        cap = _label(SLIDER_LABELS.get(field, field), "row-label")
+        cap = _label(tr(SLIDER_LABELS.get(field, field)), "row-label")
         cap.set_hexpand(True)
         cap.set_valign(Gtk.Align.CENTER)
         val = _label(fmt.format(value), "value", xalign=1.0)
@@ -141,7 +142,7 @@ class SettingsPanel(Gtk.ScrolledWindow):
         scale.set_draw_value(False)
         scale.set_hexpand(True)
         scale.set_valign(Gtk.Align.CENTER)
-        scale.set_tooltip_text(SLIDER_LABELS.get(field, field))
+        scale.set_tooltip_text(tr(SLIDER_LABELS.get(field, field)))
         box.append(scale)
 
         def on_value(sc):
@@ -277,25 +278,25 @@ class SettingsPanel(Gtk.ScrolledWindow):
 
     # ------------------------------------------------------------------
     def _build_source(self, parent, canvases):
-        body = self._section(parent, "Источник")
+        body = self._section(parent, tr("Источник"))
         self._button_row(body, [
-            ("Видео…", self.actions["video"]),
-            ("Картинка…", self.actions["image"]),
-            ("Демо", self.actions["demo"]),
-            ("Камера", self.actions["camera"]),
+            (tr("Видео…"), self.actions["video"]),
+            (tr("Картинка…"), self.actions["image"]),
+            (tr("Демо"), self.actions["demo"]),
+            (tr("Камера"), self.actions["camera"]),
         ])
-        self._source_label = _label("Демо-режим", "hint")
+        self._source_label = _label(tr("Демо-режим"), "hint")
         self._source_label.set_ellipsize(3)
         self._source_label.set_hexpand(True)
         body.append(self._source_label)
-        self._switch(body, "loop", "Зацикливать")
+        self._switch(body, "loop", tr("Зацикливать"))
         self._scale(body, "speed", 0.25, 4.0, 0.05, "{:.2f}")
         self._scale(body, "fps", 5, 60, 1, "{:.0f}", digits=0,
-                    hint="Частота кадров рендера. 24 — безопасный выбор для 1080p.",
+                    hint=tr("Частота кадров рендера. 24 — безопасный выбор для 1080p."),
                     is_int=True)
 
     def _build_grid(self, parent, canvases):
-        body = self._section(parent, "Сетка и символы")
+        body = self._section(parent, tr("Сетка и символы"))
         options = [(f"{w}x{h}", f"{label}  ({w}×{h})") for label, w, h in canvases]
         labels_map = {f"{w}x{h}": (label, w, h) for label, w, h in canvases}
         self._canvases = labels_map
@@ -321,7 +322,7 @@ class SettingsPanel(Gtk.ScrolledWindow):
             key = f"{self.settings.canvas_w}x{self.settings.canvas_h}"
             dd.set_selected(keys.index(key) if key in keys else 0)
         self._syncers.append(sync)
-        self._row(body, "Разрешение", dd)
+        self._row(body, tr("Разрешение"), dd)
 
         families = fonts.mono_families()
         if self.settings.font_family not in families:
@@ -341,17 +342,17 @@ class SettingsPanel(Gtk.ScrolledWindow):
 
         fdd.connect("notify::selected", on_font)
         self._syncers.append(lambda: fdd.set_selected(families.index(self.settings.font_family)))
-        self._row(body, "Шрифт", fdd)
+        self._row(body, tr("Шрифт"), fdd)
 
         self._scale(body, "font_size", 8, 40, 1, "{:.0f}", digits=0, is_int=True,
-                    hint="Высота символа в пикселях. Меньше — плотнее и детальнее.")
+                    hint=tr("Высота символа в пикселях. Меньше — плотнее и детальнее."))
 
-        charset_options = [("custom", "Свой набор…")] + [
-            (k, v[0]) for k, v in charsets.CHARSETS.items()]
-        self._dropdown(body, "charset", charset_options, "Символы")
-        self._entry(body, "custom_charset", "Свои символы",
-                    placeholder=" .:-=+*#%@", hint="От тёмных к светлым")
-        self._switch(body, "invert", "Инверсия")
+        charset_options = [("custom", tr("Свой набор…"))] + [
+            (k, tr(v[0])) for k, v in charsets.CHARSETS.items()]
+        self._dropdown(body, "charset", charset_options, tr("Символы"))
+        self._entry(body, "custom_charset", tr("Свои символы"),
+                    placeholder=" .:-=+*#%@", hint=tr("От тёмных к светлым"))
+        self._switch(body, "invert", tr("Инверсия"))
 
         self._grid_label = _label("", "hint")
         self._grid_label.set_wrap(True)
@@ -359,58 +360,58 @@ class SettingsPanel(Gtk.ScrolledWindow):
         body.append(self._grid_label)
 
     def _build_tone(self, parent):
-        body = self._section(parent, "Символы и тон")
+        body = self._section(parent, tr("Символы и тон"))
         self._scale(body, "brightness", 0.2, 2.0, 0.01, "{:.2f}",
-                    hint="Сдвигает, какие символы выбираются для теней и света. "
-                         "На яркость пикселей не влияет — см. раздел «Вывод».")
+                    hint=tr("Сдвигает, какие символы выбираются для теней и света. "
+                            "На яркость пикселей не влияет — см. раздел «Вывод»."))
         self._scale(body, "contrast", 0.4, 2.2, 0.01, "{:.2f}")
         self._scale(body, "gamma", 0.3, 3.0, 0.01, "{:.2f}")
         self._scale(body, "sparkle", 0.0, 1.0, 0.01, "{:.2f}",
-                    hint="Подмешивает яркие пиксели ячейки: снег и искры не теряются.")
+                    hint=tr("Подмешивает яркие пиксели ячейки: снег и искры не теряются."))
         self._scale(body, "smoothing", 0.0, 0.9, 0.01, "{:.2f}",
-                    hint="Сглаживание во времени: меньше мерцания.")
-        self._dropdown(body, "dither", DITHERS, "Дизеринг")
+                    hint=tr("Сглаживание во времени: меньше мерцания."))
+        self._dropdown(body, "dither", [(k, tr(v)) for k, v in DITHERS], tr("Дизеринг"))
         self._scale(body, "dither_strength", 0.0, 1.0, 0.01, "{:.2f}")
 
     def _build_output(self, parent):
-        body = self._section(parent, "Вывод")
+        body = self._section(parent, tr("Вывод"))
         self._scale(body, "output_brightness", 0.2, 2.0, 0.01, "{:.2f}",
-                    hint="Яркость готового изображения. 1.00 — без изменений.")
+                    hint=tr("Яркость готового изображения. 1.00 — без изменений."))
         self._scale(body, "output_contrast", 0.5, 2.0, 0.01, "{:.2f}",
-                    hint="Контраст готового изображения вокруг среднего тона.")
+                    hint=tr("Контраст готового изображения вокруг среднего тона."))
         self._scale(body, "output_gamma", 0.3, 3.0, 0.01, "{:.2f}",
-                    hint="Больше 1 — светлее средние тона, меньше 1 — темнее.")
+                    hint=tr("Больше 1 — светлее средние тона, меньше 1 — темнее."))
 
     def _build_color(self, parent):
-        body = self._section(parent, "Цвет")
-        self._dropdown(body, "color_mode", COLOR_MODES, "Режим")
+        body = self._section(parent, tr("Цвет"))
+        self._dropdown(body, "color_mode", [(k, tr(v)) for k, v in COLOR_MODES], tr("Режим"))
         self._scale(body, "saturation", 0.0, 2.5, 0.01, "{:.2f}")
         self._scale(body, "color_gain", 0.2, 2.5, 0.01, "{:.2f}")
         self._scale(body, "posterize", 0, 12, 1, "{:.0f}", digits=0, is_int=True,
-                    hint="0 — выключено, иначе число уровней на канал.")
-        self._color(body, "tint", "Оттенок",
-                    hint="Цветовой фильтр поверх кадра. Белый — без изменений.")
-        self._color(body, "fg", "Тёмный / моно",
-                    hint="Дуотон: цвет тени. Моно: цвет символов.")
-        self._color(body, "fg2", "Светлый", hint="Дуотон: цвет ярких ячеек.")
-        self._color(body, "bg", "Фон")
+                    hint=tr("0 — выключено, иначе число уровней на канал."))
+        self._color(body, "tint", tr("Оттенок"),
+                    hint=tr("Цветовой фильтр поверх кадра. Белый — без изменений."))
+        self._color(body, "fg", tr("Тёмный / моно"),
+                    hint=tr("Дуотон: цвет тени. Моно: цвет символов."))
+        self._color(body, "fg2", tr("Светлый"), hint=tr("Дуотон: цвет ярких ячеек."))
+        self._color(body, "bg", tr("Фон"))
 
     def _build_effects(self, parent):
-        body = self._section(parent, "Эффекты")
+        body = self._section(parent, tr("Эффекты"))
         self._scale(body, "bloom", 0.0, 2.0, 0.01, "{:.2f}")
         self._scale(body, "bloom_radius", 1, 40, 1, "{:.0f}", digits=0, is_int=True)
         self._scale(body, "vignette", 0.0, 1.0, 0.01, "{:.2f}")
         self._scale(body, "scanlines", 0.0, 0.8, 0.01, "{:.2f}")
         self._scale(body, "grain", 0.0, 0.35, 0.005, "{:.3f}",
-                    hint="Зерно дорогое по CPU — включайте при запасе FPS.")
+                    hint=tr("Зерно дорогое по CPU — включайте при запасе FPS."))
 
     def _build_overlay(self, parent):
-        body = self._section(parent, "Подпись")
-        self._switch(body, "status", "Показывать строку")
-        self._entry(body, "title", "Заголовок", placeholder="WINTER NIGHT")
-        self._entry(body, "status_text", "Шаблон",
+        body = self._section(parent, tr("Подпись"))
+        self._switch(body, "status", tr("Показывать строку"))
+        self._entry(body, "title", tr("Заголовок"), placeholder="WINTER NIGHT")
+        self._entry(body, "status_text", tr("Шаблон"),
                     placeholder="{title} | {cols}x{rows} | {fps} fps",
-                    hint="Доступно: {title}, {cols}, {rows}, {fps}, {time}, {preset}")
+                    hint=tr("Доступно: {title}, {cols}, {rows}, {fps}, {time}, {preset}"))
 
     # ------------------------------------------------------------------
     def sync(self) -> None:
@@ -436,4 +437,5 @@ class SettingsPanel(Gtk.ScrolledWindow):
         if self._grid_label is None:
             return
         self._grid_label.set_text(
-            f"Сетка: {cols} × {rows} символов   •   рендер: {fps:.0f} fps")
+            tr("Сетка: {cols} × {rows} символов   •   рендер: {fps:.0f} fps",
+               cols=cols, rows=rows, fps=fps))

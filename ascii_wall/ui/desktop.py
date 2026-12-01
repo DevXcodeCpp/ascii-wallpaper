@@ -20,7 +20,8 @@ import sys
 
 from gi.repository import Gdk, GdkX11, Gio, GLib, Gtk
 
-from .. import live, power
+from .. import i18n, live, power
+from ..i18n import tr
 from ..desktop_backend import DesktopBackend, select_backend
 from ..pipeline import Pipeline
 from ..settings import CONFIG_FILE, Settings
@@ -80,7 +81,7 @@ class WallpaperWindow(Gtk.ApplicationWindow):
                  click_through: bool = True, config_path=None,
                  show_status: bool = False,
                  backend: DesktopBackend | None = None):
-        super().__init__(application=app, title="ASCII-обои")
+        super().__init__(application=app, title=tr("ASCII-обои"))
         self.settings = settings
         self.backend = backend or select_backend()
         self.pipeline = Pipeline(settings)
@@ -175,6 +176,7 @@ class WallpaperWindow(Gtk.ApplicationWindow):
             # настройки и повторим на следующем тике.
             return True
         self._cfg_mtime = mtime
+        i18n.configure(fresh.language)
         cap_canvas_to_display(fresh)
         fresh.status = self.show_status
         self.settings = fresh
@@ -256,7 +258,8 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         """Окно на весь экран => обои не видны, рендер можно остановить."""
         if self._closing:
             return False
-        covered = self.backend.covered_by_window(self._xid)
+        covered = (self.settings.pause_when_covered
+                   and self.backend.covered_by_window(self._xid))
         if covered != self._covered:
             self._covered = covered
             self._sync_playing()
@@ -326,6 +329,7 @@ class DesktopApp(Gtk.Application):
 def run_desktop(settings: Settings, click_through: bool = True,
                 show_status: bool = False, config_path=None,
                 backend: DesktopBackend | None = None) -> int:
+    i18n.configure(settings.language)
     backend = backend or select_backend()
     if not backend.is_available():
         print(backend.unsupported_reason, file=sys.stderr)

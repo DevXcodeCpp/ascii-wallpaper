@@ -12,8 +12,9 @@ from pathlib import Path
 import numpy as np
 from gi.repository import Gdk, Gio, GLib, Gtk
 
-from .. import __app_name__, live, power
+from .. import __app_name__, i18n, live, power
 from ..export import save_frame
+from ..i18n import tr
 from ..pipeline import Pipeline
 from ..settings import (
     CACHE_DIR,
@@ -33,6 +34,7 @@ from .controls import SettingsPanel
 from .export_dialog import ExportDialog
 from .preview import Preview
 from .screen import cap_canvas_to_display
+from .settings_dialog import SettingsDialog
 
 CANVASES = [
     ("HD", 1280, 720),
@@ -117,32 +119,37 @@ class MainWindow(Gtk.ApplicationWindow):
         self.header.set_show_title_buttons(True)
         self.set_titlebar(self.header)
 
-        open_btn = Gtk.Button(label="Открыть")
-        open_btn.set_tooltip_text("Открыть видео или картинку (Ctrl+O)")
+        open_btn = Gtk.Button(label=tr("Открыть"))
+        open_btn.set_tooltip_text(tr("Открыть видео или картинку (Ctrl+O)"))
         open_btn.connect("clicked", lambda _b: self.open_any())
         self.header.pack_start(open_btn)
 
-        self.presets_btn = _menu_button("Пресеты")
+        self.presets_btn = _menu_button(tr("Пресеты"))
         self.presets_btn.set_popover(self._build_presets())
         self.header.pack_start(self.presets_btn)
 
         self.panel_btn = Gtk.ToggleButton(icon_name="sidebar-show-symbolic")
         self.panel_btn.set_active(True)
-        self.panel_btn.set_tooltip_text("Показать/скрыть настройки")
+        self.panel_btn.set_tooltip_text(tr("Показать/скрыть настройки"))
         self.panel_btn.connect("toggled", self._on_panel_toggle)
         self.header.pack_start(self.panel_btn)
 
-        self.fs_btn = Gtk.Button(label="Экран")
-        self.fs_btn.set_tooltip_text("Полноэкранные обои (F11)")
+        self.settings_btn = Gtk.Button(icon_name="preferences-system-symbolic")
+        self.settings_btn.set_tooltip_text(tr("Настройки"))
+        self.settings_btn.connect("clicked", lambda _b: self.open_settings())
+        self.header.pack_start(self.settings_btn)
+
+        self.fs_btn = Gtk.Button(label=tr("Экран"))
+        self.fs_btn.set_tooltip_text(tr("Полноэкранные обои (F11)"))
         self.fs_btn.connect("clicked", lambda _b: self._toggle_fullscreen())
         self.header.pack_end(self.fs_btn)
 
-        self.wall_btn = _menu_button("Обои")
+        self.wall_btn = _menu_button(tr("Обои"))
         self.wall_btn.set_popover(self._build_wallpaper_menu())
         self.header.pack_end(self.wall_btn)
 
-        export_btn = Gtk.Button(label="Экспорт")
-        export_btn.set_tooltip_text("Сохранить видео/кадр (Ctrl+E)")
+        export_btn = Gtk.Button(label=tr("Экспорт"))
+        export_btn.set_tooltip_text(tr("Сохранить видео/кадр (Ctrl+E)"))
         export_btn.connect("clicked", lambda _b: self._open_export())
         self.header.pack_end(export_btn)
 
@@ -226,7 +233,7 @@ class MainWindow(Gtk.ApplicationWindow):
         bar.add_css_class("playbar")
 
         self.play_btn = Gtk.Button(icon_name="media-playback-pause-symbolic")
-        self.play_btn.set_tooltip_text("Пауза / продолжить (Space)")
+        self.play_btn.set_tooltip_text(tr("Пауза / продолжить (Space)"))
         self.play_btn.connect("clicked", lambda _b: self._toggle_play())
         bar.append(self.play_btn)
 
@@ -284,7 +291,7 @@ class MainWindow(Gtk.ApplicationWindow):
         box = self._presets_box
         _clear(box)
 
-        head = Gtk.Label(label="ВСТРОЕННЫЕ", xalign=0)
+        head = Gtk.Label(label=tr("ВСТРОЕННЫЕ"), xalign=0)
         head.add_css_class("panel-title")
         head.set_margin_top(4)
         box.append(head)
@@ -296,12 +303,12 @@ class MainWindow(Gtk.ApplicationWindow):
             box.append(b)
 
         custom = user_presets()
-        head = Gtk.Label(label="МОИ", xalign=0)
+        head = Gtk.Label(label=tr("МОИ"), xalign=0)
         head.add_css_class("panel-title")
         head.set_margin_top(10)
         box.append(head)
         if not custom:
-            hint = Gtk.Label(label="Пока пусто", xalign=0)
+            hint = Gtk.Label(label=tr("Пока пусто"), xalign=0)
             hint.add_css_class("hint")
             box.append(hint)
         for name, path in custom.items():
@@ -313,14 +320,14 @@ class MainWindow(Gtk.ApplicationWindow):
             b.connect("clicked", lambda _b, p=path: self._load_preset_file(p))
             dele = Gtk.Button(icon_name="user-trash-symbolic")
             dele.add_css_class("flat")
-            dele.set_tooltip_text("Удалить пресет")
+            dele.set_tooltip_text(tr("Удалить пресет"))
             dele.connect("clicked", lambda _b, p=path: self._delete_preset(p))
             row.append(b)
             row.append(dele)
             box.append(row)
 
         box.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
-        save = Gtk.Button(label="Сохранить текущий…")
+        save = Gtk.Button(label=tr("Сохранить текущий…"))
         save.add_css_class("flat")
         save.set_halign(Gtk.Align.FILL)
         save.connect("clicked", lambda _b: self._save_preset_dialog())
@@ -336,29 +343,29 @@ class MainWindow(Gtk.ApplicationWindow):
         box.set_size_request(280, -1)
         pop.set_child(box)
 
-        still = Gtk.Button(label="Поставить кадр обоями")
+        still = Gtk.Button(label=tr("Поставить кадр обоями"))
         still.set_halign(Gtk.Align.FILL)
         still.add_css_class("flat")
         still.connect("clicked", lambda _b: self._set_still_wallpaper())
         box.append(still)
 
-        self.live_btn = Gtk.Button(label="Включить живые обои")
+        self.live_btn = Gtk.Button(label=tr("Включить живые обои"))
         self.live_btn.set_halign(Gtk.Align.FILL)
         self.live_btn.add_css_class("flat")
-        self.live_btn.set_tooltip_text(
-            "Слой под окнами: иконки и клики работают, настройки применяются на лету")
+        self.live_btn.set_tooltip_text(tr(
+            "Слой под окнами: иконки и клики работают, настройки применяются на лету"))
         self.live_btn.connect("clicked", lambda _b: self._toggle_live())
         box.append(self.live_btn)
 
-        refresh = Gtk.Button(label="Обновить обои")
+        refresh = Gtk.Button(label=tr("Обновить обои"))
         refresh.set_halign(Gtk.Align.FILL)
         refresh.add_css_class("flat")
-        refresh.set_tooltip_text(
-            "Сразу применить текущие настройки к работающим обоям")
+        refresh.set_tooltip_text(tr(
+            "Сразу применить текущие настройки к работающим обоям"))
         refresh.connect("clicked", lambda _b: self._refresh_wallpaper())
         box.append(refresh)
 
-        save = Gtk.Button(label="Сохранить кадр…")
+        save = Gtk.Button(label=tr("Сохранить кадр…"))
         save.set_halign(Gtk.Align.FILL)
         save.add_css_class("flat")
         save.connect("clicked", lambda _b: self._save_frame_dialog())
@@ -366,39 +373,28 @@ class MainWindow(Gtk.ApplicationWindow):
 
         box.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
 
-        back = Gtk.Button(label="Вернуть прежние обои")
+        back = Gtk.Button(label=tr("Вернуть прежние обои"))
         back.set_halign(Gtk.Align.FILL)
         back.add_css_class("flat")
         back.connect("clicked", lambda _b: self._restore_wallpaper())
         box.append(back)
-
-        self.autostart_chk = Gtk.CheckButton(label="Запускать обои при входе")
-        self.autostart_chk.set_active(live.autostart_enabled())
-        self.autostart_chk.set_tooltip_text(
-            "Автозапуск обычного слоя обоев X11 (без окна настроек)")
-        self.autostart_chk.connect("toggled", self._on_autostart_toggled)
-        box.append(self.autostart_chk)
-
-        box.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
-
-        self.battery_chk = Gtk.CheckButton(label="Оптимизация от батареи")
-        self.battery_chk.set_active(self.settings.battery_saver)
-        self.battery_chk.set_tooltip_text(
-            "На аккумуляторе: полотно до 1280×720 и не больше 12 кадров/с. "
-            "На сети ограничений нет.")
-        self.battery_chk.connect("toggled", self._on_battery_toggled)
-        box.append(self.battery_chk)
 
         self.power_label = Gtk.Label(xalign=0, wrap=True)
         self.power_label.add_css_class("hint")
         self.power_label.set_text(power.describe(self.settings))
         box.append(self.power_label)
 
+        settings_btn = Gtk.Button(label=tr("Настройки приложения…"))
+        settings_btn.set_halign(Gtk.Align.FILL)
+        settings_btn.add_css_class("flat")
+        settings_btn.connect("clicked", lambda _b: self.open_settings())
+        box.append(settings_btn)
+
         hint = Gtk.Label(
-            label="Живые обои — отдельный слой под окнами: иконки, клики "
-                  "и контекстное меню стола работают. Настройки применяются "
-                  "на лету, а при закрытии окна обои остаются в фоне. "
-                  "Остановить их можно кнопкой «Остановить живые обои».",
+            label=tr("Живые обои — отдельный слой под окнами: иконки, клики "
+                     "и контекстное меню стола работают. Настройки применяются "
+                     "на лету, а при закрытии окна обои остаются в фоне. "
+                     "Остановить их можно кнопкой «Остановить живые обои»."),
             xalign=0, wrap=True)
         hint.add_css_class("hint")
         hint.set_margin_top(6)
@@ -430,11 +426,11 @@ class MainWindow(Gtk.ApplicationWindow):
         if kind == "video" and src:
             text = Path(src).name
         elif kind == "image" and src:
-            text = f"Картинка: {Path(src).name}"
+            text = tr("Картинка: {name}", name=Path(src).name)
         elif kind == "camera":
-            text = f"Камера: {src or '/dev/video0'}"
+            text = tr("Камера: {src}", src=src or "/dev/video0")
         else:
-            text = "Демо: зимняя ночь"
+            text = tr("Демо: зимняя ночь")
         try:
             self.panel.set_source_label(text)
         except Exception:
@@ -443,30 +439,30 @@ class MainWindow(Gtk.ApplicationWindow):
     def _filters(self, kind: str) -> list[Gtk.FileFilter]:
         f = Gtk.FileFilter()
         if kind == "video":
-            f.set_name("Видео")
+            f.set_name(tr("Видео"))
             f.add_mime_type("video/*")
             for ext in VIDEO_EXT:
                 f.add_pattern("*" + ext)
         else:
-            f.set_name("Изображения")
+            f.set_name(tr("Изображения"))
             f.add_mime_type("image/*")
             for ext in IMAGE_EXT:
                 f.add_pattern("*" + ext)
         every = Gtk.FileFilter()
-        every.set_name("Все файлы")
+        every.set_name(tr("Все файлы"))
         every.add_pattern("*")
         return [f, every]
 
     def open_any(self) -> None:
         filters = self._filters("video")
-        filters[0].set_name("Видео и картинки")
+        filters[0].set_name(tr("Видео и картинки"))
         for ext in IMAGE_EXT:
             filters[0].add_pattern("*" + ext)
-        self._choose_file("Открыть видео или картинку", filters,
+        self._choose_file(tr("Открыть видео или картинку"), filters,
                           self._open_any_path)
 
     def open_video(self) -> None:
-        self._choose_file("Открыть видео", self._filters("video"),
+        self._choose_file(tr("Открыть видео"), self._filters("video"),
                           self._open_video_path)
 
     def _open_any_path(self, path: str) -> None:
@@ -476,7 +472,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self._open_video_path(path)
 
     def open_image(self) -> None:
-        self._choose_file("Открыть картинку", self._filters("image"),
+        self._choose_file(tr("Открыть картинку"), self._filters("image"),
                           self._open_image_path)
 
     def _choose_file(self, title: str, filters: list[Gtk.FileFilter], cb) -> None:
@@ -501,29 +497,29 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _open_video_path(self, path: str) -> None:
         if not os.path.exists(path):
-            self.show_toast("Файл не найден")
+            self.show_toast(tr("Файл не найден"))
             return
         self._set_source("video", path)
-        self.show_toast(f"Видео: {Path(path).name}")
+        self.show_toast(tr("Видео: {name}", name=Path(path).name))
 
     def _open_image_path(self, path: str) -> None:
         if not os.path.exists(path):
-            self.show_toast("Файл не найден")
+            self.show_toast(tr("Файл не найден"))
             return
         self._set_source("image", path)
-        self.show_toast(f"Картинка: {Path(path).name}")
+        self.show_toast(tr("Картинка: {name}", name=Path(path).name))
 
     def use_demo(self) -> None:
         self._set_source("demo", "")
-        self.show_toast("Демо-режим: зимняя ночь")
+        self.show_toast(tr("Демо-режим: зимняя ночь"))
 
     def use_camera(self) -> None:
         dev = "/dev/video0"
         if not os.path.exists(dev):
-            self.show_toast("Камера /dev/video0 не найдена")
+            self.show_toast(tr("Камера /dev/video0 не найдена"))
             return
         self._set_source("camera", dev)
-        self.show_toast("Камера подключена")
+        self.show_toast(tr("Камера подключена"))
 
     # ------------------------------------------------------------------
     # настройки
@@ -569,7 +565,8 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _save_settings(self) -> None:
         try:
-            if not self.is_fullscreen() and self.get_width() > 400:
+            if (self.settings.remember_window and not self.is_fullscreen()
+                    and self.get_width() > 400):
                 self.settings.window_w = int(self.get_width())
                 self.settings.window_h = int(self.get_height())
             self.settings.save(self._config_path)
@@ -741,17 +738,17 @@ class MainWindow(Gtk.ApplicationWindow):
             return
         self._copy_into(preset)
         self._presets_popover.popdown()
-        self.show_toast(f"Пресет «{name}»")
+        self.show_toast(tr("Пресет «{name}»", name=name))
 
     def _load_preset_file(self, path: Path) -> None:
         try:
             preset = load_user_preset(path)
         except Exception:
-            self.show_toast("Не удалось прочитать пресет")
+            self.show_toast(tr("Не удалось прочитать пресет"))
             return
         self._copy_into(preset)
         self._presets_popover.popdown()
-        self.show_toast(f"Пресет «{preset.preset_name or path.stem}»")
+        self.show_toast(tr("Пресет «{name}»", name=preset.preset_name or path.stem))
 
     def _copy_into(self, other: Settings) -> None:
         for f in dataclasses.fields(Settings):
@@ -765,7 +762,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _save_preset_dialog(self) -> None:
         self._presets_popover.popdown()
-        self._prompt("Название пресета", self.settings.preset_name or "Мой пресет",
+        self._prompt(tr("Название пресета"), self.settings.preset_name or tr("Мой пресет"),
                      self._save_preset_named)
 
     def _save_preset_named(self, name: str) -> None:
@@ -775,16 +772,16 @@ class MainWindow(Gtk.ApplicationWindow):
         try:
             save_user_preset(self.settings, name)
         except Exception as exc:
-            self.show_toast(f"Не удалось сохранить: {exc}")
+            self.show_toast(tr("Не удалось сохранить: {exc}", exc=exc))
             return
         self._fill_presets()
-        self.show_toast(f"Пресет «{name}» сохранён")
+        self.show_toast(tr("Пресет «{name}» сохранён", name=name))
 
     def _delete_preset(self, path: Path) -> None:
         try:
             path.unlink()
         except Exception:
-            self.show_toast("Не удалось удалить пресет")
+            self.show_toast(tr("Не удалось удалить пресет"))
             return
         self._fill_presets()
         self.show_toast("Пресет удалён")
@@ -809,7 +806,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         row.set_halign(Gtk.Align.END)
-        cancel = Gtk.Button(label="Отмена")
+        cancel = Gtk.Button(label=tr("Отмена"))
         cancel.connect("clicked", lambda _b: win.close())
         ok = Gtk.Button(label="OK")
         ok.add_css_class("suggested-action")
@@ -838,7 +835,7 @@ class MainWindow(Gtk.ApplicationWindow):
     def _grab(self) -> np.ndarray | None:
         frame = self.pipeline.grab()
         if frame is None:
-            self.show_toast("Кадр ещё не готов")
+            self.show_toast(tr("Кадр ещё не готов"))
         return frame
 
     def _set_still_wallpaper(self) -> None:
@@ -850,7 +847,7 @@ class MainWindow(Gtk.ApplicationWindow):
         try:
             save_frame(frame, path, quality=94)
         except Exception as exc:
-            self.show_toast(f"Не удалось сохранить кадр: {exc}")
+            self.show_toast(tr("Не удалось сохранить кадр: {exc}", exc=exc))
             return
         prev = save_current_wallpaper()
         ok, msg = set_wallpaper(path, "zoom")
@@ -862,12 +859,12 @@ class MainWindow(Gtk.ApplicationWindow):
 
     def _restore_wallpaper(self) -> None:
         if not self._prev_wallpaper:
-            self.show_toast("Прежние обои не сохранены")
+            self.show_toast(tr("Прежние обои не сохранены"))
             return
         restore_wallpaper(self._prev_wallpaper)
         self._still_active = False
         self._wallpaper_popover.popdown()
-        self.show_toast("Прежние обои восстановлены")
+        self.show_toast(tr("Прежние обои восстановлены"))
 
     def _refresh_wallpaper(self) -> None:
         """Сразу применить настройки к обоям — без перезапуска приложения."""
@@ -882,16 +879,16 @@ class MainWindow(Gtk.ApplicationWindow):
         pid = self._desk_pid()
         if pid:
             if live.request_reload(pid):
-                self.show_toast("Обои обновлены")
+                self.show_toast(tr("Обои обновлены"))
             else:
-                self.show_toast("Не удалось обновить обои: процесс не отвечает",
+                self.show_toast(tr("Не удалось обновить обои: процесс не отвечает"),
                                 5000)
             return
         if self._still_active:
             # Статичные обои тоже можно пересобрать из текущего кадра.
             self._set_still_wallpaper()
             return
-        self.show_toast("Живые обои не запущены: включите их в меню «Обои»")
+        self.show_toast(tr("Живые обои не запущены: включите их в меню «Обои»"))
 
     def _desk_pid(self) -> int | None:
         """PID живого слоя обоев: своего процесса или найденного в фоне."""
@@ -948,7 +945,7 @@ class MainWindow(Gtk.ApplicationWindow):
                     cmd, cwd=str(root), stdout=fh, stderr=fh,
                     start_new_session=True)
         except Exception as exc:
-            self.show_toast(f"Не удалось запустить слой обоев: {exc}", 6000)
+            self.show_toast(tr("Не удалось запустить слой обоев: {exc}", exc=exc), 6000)
             return
         # PID-файл нужен сразу: GUI может закрыться раньше, чем слой
         # успеет сам записать свой PID.
@@ -961,7 +958,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._apply_playing()
         self.live_btn.set_label("Остановить живые обои")
         self._wallpaper_popover.popdown()
-        self.show_toast("Живые обои включены: слой под окнами, иконки работают", 5000)
+        self.show_toast(tr("Живые обои включены: слой под окнами, иконки работают"), 5000)
         if self._live_timer:
             GLib.source_remove(self._live_timer)
         self._live_timer = GLib.timeout_add(1000, self._tick_live)
@@ -985,7 +982,7 @@ class MainWindow(Gtk.ApplicationWindow):
             err = lines[-1] if lines else ""
         except Exception:
             pass
-        self.show_toast(f"Слой обоев остановился. {err}".strip(), 7000)
+        self.show_toast(tr("Слой обоев остановился. {err}", err=err).strip(), 7000)
         return False
 
     def _stop_live(self, quiet: bool = False) -> None:
@@ -1016,10 +1013,10 @@ class MainWindow(Gtk.ApplicationWindow):
             self._apply_playing()
         self.live_btn.set_label("Включить живые обои")
         if not quiet:
-            self.show_toast("Живые обои выключены")
+            self.show_toast(tr("Живые обои выключены"))
 
-    def _on_battery_toggled(self, btn: Gtk.CheckButton) -> None:
-        self.settings.battery_saver = btn.get_active()
+    def apply_battery(self, enabled: bool) -> None:
+        self.settings.battery_saver = bool(enabled)
         self.pipeline.configure(self.settings)
         try:
             self._save_settings()
@@ -1027,30 +1024,36 @@ class MainWindow(Gtk.ApplicationWindow):
             pass
         self._power_at = 0.0
         self.power_label.set_text(power.describe(self.settings))
-        if btn.get_active():
-            self.show_toast("На батарее: до 1280×720 и 12 fps")
+        if enabled:
+            self.show_toast(tr("На батарее: до 1280×720 и 12 fps"))
         else:
-            self.show_toast("Ограничения на батарее выключены")
+            self.show_toast(tr("Ограничения на батарее выключены"))
 
-    def _on_autostart_toggled(self, btn: Gtk.CheckButton) -> None:
+    def apply_autostart(self, enabled: bool) -> None:
         try:
-            if btn.get_active():
+            if enabled:
                 root = Path(__file__).resolve().parents[2]
                 live.write_autostart(sys.executable, root, self._config_path)
-                self.show_toast(
-                    "Обои будут запускаться при входе как слой X11")
+                self.show_toast(tr("Обои будут запускаться при входе как слой X11"))
             else:
                 live.remove_autostart()
-                self.show_toast("Автозапуск выключен")
+                self.show_toast(tr("Автозапуск выключен"))
         except Exception as exc:
-            self.show_toast(f"Автозапуск: {exc}", 5000)
+            self.show_toast(tr("Автозапуск: {exc}", exc=exc), 5000)
+
+    def open_settings(self) -> None:
+        try:
+            self._wallpaper_popover.popdown()
+        except Exception:
+            pass
+        SettingsDialog(self).present()
 
     def _save_frame_dialog(self) -> None:
         frame = self._grab()
         if frame is None:
             return
         self._wallpaper_popover.popdown()
-        dialog = Gtk.FileDialog(title="Сохранить кадр")
+        dialog = Gtk.FileDialog(title=tr("Сохранить кадр"))
         dialog.set_initial_name("ascii-frame.png")
         dialog.save(self, None, self._on_save_frame, frame)
 
@@ -1067,9 +1070,9 @@ class MainWindow(Gtk.ApplicationWindow):
         try:
             save_frame(frame, path)
         except Exception as exc:
-            self.show_toast(f"Не удалось сохранить: {exc}")
+            self.show_toast(tr("Не удалось сохранить: {exc}", exc=exc))
             return
-        self.show_toast(f"Сохранено: {Path(path).name}")
+        self.show_toast(tr("Сохранено: {name}", name=Path(path).name))
 
     # ------------------------------------------------------------------
     # drag & drop
@@ -1083,7 +1086,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return False
         path = files[0].get_path()
         if not path:
-            self.show_toast("Поддерживаются только локальные файлы")
+            self.show_toast(tr("Поддерживаются только локальные файлы"))
             return False
         suffix = Path(path).suffix.lower()
         if suffix in IMAGE_EXT:
@@ -1121,7 +1124,7 @@ class MainWindow(Gtk.ApplicationWindow):
     def _on_fullscreen_changed(self, *_args) -> None:
         self._apply_chrome()
         if self.is_fullscreen():
-            self.show_toast("F11 или Esc — вернуться в настройки", 2600)
+            self.show_toast(tr("F11 или Esc — вернуться в настройки"), 2600)
 
     def _on_visible_changed(self, *_args) -> None:
         """Свёрнутое окно не должно жечь CPU на рендер 24 fps."""
@@ -1141,6 +1144,9 @@ class MainWindow(Gtk.ApplicationWindow):
                 return True
             if key == "e":
                 self._open_export()
+                return True
+            if key == "comma":
+                self.open_settings()
                 return True
             if key == "s":
                 self._save_frame_dialog()
@@ -1206,6 +1212,7 @@ class AsciiWallApp(Gtk.Application):
         self.window: MainWindow | None = None
 
     def do_activate(self) -> None:  # noqa: N802
+        i18n.configure(self.settings.language)
         load_css()
         if self.window is None:
             self.window = MainWindow(self, self.settings, self.start_fullscreen,
@@ -1215,6 +1222,7 @@ class AsciiWallApp(Gtk.Application):
 
 def run_app(settings: Settings, fullscreen: bool = False,
             config_path: Path | None = None) -> int:
+    i18n.configure(settings.language)
     # Полотно больше экрана всё равно не видно — не тратим на него CPU.
     cap_canvas_to_display(settings)
     app = AsciiWallApp(settings, fullscreen, config_path)
