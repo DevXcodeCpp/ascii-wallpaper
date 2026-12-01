@@ -21,6 +21,7 @@ import sys
 from gi.repository import Gdk, GdkX11, Gio, GLib, Gtk
 
 from .. import i18n, live, power
+from ..caption import should_show_status
 from ..i18n import tr
 from ..desktop_backend import DesktopBackend, select_backend
 from ..pipeline import Pipeline
@@ -79,7 +80,7 @@ def _surface_xid(window: Gtk.Window) -> int:
 class WallpaperWindow(Gtk.ApplicationWindow):
     def __init__(self, app: Gtk.Application, settings: Settings,
                  click_through: bool = True, config_path=None,
-                 show_status: bool = False,
+                 show_status: bool | None = None,
                  backend: DesktopBackend | None = None):
         super().__init__(application=app, title=tr("ASCII-обои"))
         self.settings = settings
@@ -178,7 +179,10 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         self._cfg_mtime = mtime
         i18n.configure(fresh.language)
         cap_canvas_to_display(fresh)
-        fresh.status = self.show_status
+        # None — не трогаем подпись из config.json: она общая с окном
+        # настроек и по умолчанию показывается и на обоях.
+        if self.show_status is not None:
+            fresh.status = bool(self.show_status)
         self.settings = fresh
         self.pipeline.configure(fresh)
         print("настройки обновлены из config.json", flush=True)
@@ -294,7 +298,7 @@ class WallpaperWindow(Gtk.ApplicationWindow):
 
 class DesktopApp(Gtk.Application):
     def __init__(self, settings: Settings, click_through: bool = True,
-                 config_path=None, show_status: bool = False,
+                 config_path=None, show_status: bool | None = None,
                  backend: DesktopBackend | None = None):
         super().__init__(application_id="io.github.ascii_wall.desktop",
                          flags=Gio.ApplicationFlags.NON_UNIQUE)
@@ -327,7 +331,7 @@ class DesktopApp(Gtk.Application):
 
 
 def run_desktop(settings: Settings, click_through: bool = True,
-                show_status: bool = False, config_path=None,
+                show_status: bool | None = None, config_path=None,
                 backend: DesktopBackend | None = None) -> int:
     i18n.configure(settings.language)
     backend = backend or select_backend()
@@ -359,8 +363,10 @@ def run_desktop(settings: Settings, click_through: bool = True,
         signal.signal(getattr(signal, "SIGHUP", signal.SIGTERM), signal.SIG_IGN)
     except (OSError, ValueError):
         pass
-    # Строка статуса нужна в окне приложения, но не на обоях.
-    settings.status = bool(show_status)
+    # Подпись общая с окном настроек: если она включена, её видно и на
+    # обоях. Флаги --status/--no-status позволяют переопределить это
+    # для конкретного запуска.
+    settings.status = should_show_status(settings, show_status)
     cap_canvas_to_display(settings)
     app = DesktopApp(settings, click_through, config_path or CONFIG_FILE,
                      show_status, backend=backend)

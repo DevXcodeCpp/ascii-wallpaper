@@ -21,6 +21,7 @@ from typing import Any
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
+from . import caption
 from .glyphs import GlyphAtlas
 from .settings import Settings
 
@@ -54,21 +55,11 @@ def _bayer(size: int = 8) -> np.ndarray:
 
 
 def _safe_format(template: str, ctx: dict[str, Any]) -> str:
-    class _D(dict):
-        def __missing__(self, key):  # noqa: D401
-            return "{" + key + "}"
-
-    try:
-        return template.format_map(_D(ctx))
-    except Exception:
-        return template
+    return caption.safe_format(template, ctx)
 
 
 def _human_time(seconds: float) -> str:
-    seconds = max(0.0, float(seconds))
-    m, s = divmod(int(seconds), 60)
-    h, m = divmod(m, 60)
-    return f"{h}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
+    return caption.human_time(seconds)
 
 
 # ---------------------------------------------------------------------------
@@ -289,15 +280,8 @@ class AsciiEngine:
 
         # --- строка статуса ----------------------------------------------
         if s.status:
-            text = _safe_format(s.status_text, {
-                "title": s.title,
-                "cols": self.cols,
-                "rows": self.rows,
-                "fps": s.fps,
-                "preset": s.preset_name,
-                "time": _human_time((ctx or {}).get("time", 0.0)),
-                **{k: v for k, v in (ctx or {}).items() if k != "time"},
-            })
+            values = caption.build_values(s, self, ctx)
+            text = _safe_format(s.status_text, values)
             out8 = self._draw_status(out8, text)
 
         self._t('status', _t0)

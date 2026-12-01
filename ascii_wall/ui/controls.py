@@ -6,7 +6,7 @@ from typing import Callable
 
 from gi.repository import Gdk, Gtk
 
-from .. import charsets, fonts
+from .. import caption, charsets, fonts
 from ..i18n import tr
 from ..settings import Settings
 
@@ -410,8 +410,26 @@ class SettingsPanel(Gtk.ScrolledWindow):
         self._switch(body, "status", tr("Показывать строку"))
         self._entry(body, "title", tr("Заголовок"), placeholder="WINTER NIGHT")
         self._entry(body, "status_text", tr("Шаблон"),
-                    placeholder="{title} | {cols}x{rows} | {fps} fps",
-                    hint=tr("Доступно: {title}, {cols}, {rows}, {fps}, {time}, {preset}"))
+                    placeholder="{title} | {clock} | {cols}x{rows} | {fps} fps",
+                    hint=tr("Подпись видна и в окне, и на живых обоях. "
+                            "Доступно больше 40 параметров — список ниже."))
+        self._caption_help(body)
+
+    def _caption_help(self, parent):
+        exp = Gtk.Expander(label=tr("Все параметры подписи"))
+        exp.add_css_class("section")
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        box.set_margin_start(12)
+        box.set_margin_end(12)
+        box.set_margin_top(4)
+        box.set_margin_bottom(10)
+        label = Gtk.Label(label=caption.help_text(self.settings), xalign=0)
+        label.set_selectable(True)
+        label.set_wrap(True)
+        label.add_css_class("hint")
+        box.append(label)
+        exp.set_child(box)
+        parent.append(exp)
 
     # ------------------------------------------------------------------
     def sync(self) -> None:

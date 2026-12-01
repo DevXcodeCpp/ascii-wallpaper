@@ -21,6 +21,7 @@ a demo into an animated character canvas right on your desktop.
 - **Sources:** video file, image, camera, built-in demo.
 - Live desktop layer. A separate X11 "DESKTOP"-type window sits behind all other windows. DING icons remain on top and clickable, and mouse clicks pass through the wallpaper.
 - **All settings in the GUI:** resolution, font, character set, output brightness, contrast and gamma, symbol exposure, color, dithering, effects, and more. Changes are applied on the fly, without restarting.
+- **Flexible desktop caption:** the status line is rendered both in the preview and on live wallpaper. The template supports more than 40 placeholders and all setting fields.
 - **Russian and English UI.** The language is selected in application settings; by default it follows the system locale.
 - **Application settings:** language, autostart, battery mode, pause when covered, and dependency check live in a separate window (gear icon in the header or `Ctrl+,`).
 - **Presets:** "Winter Night", "Green Terminal", "Neon", "Matrix", "Newspaper", "Dots", "No Effects". Custom presets can be saved.
@@ -96,6 +97,32 @@ Keyboard shortcuts: `Ctrl+O` — open, `Ctrl+,` — settings,
 `Ctrl+E` — export, `Ctrl+S` — save frame,
 `Ctrl+F` / `F11` — fullscreen, `Space` — pause, `Ctrl+Q` — quit.
 
+### Caption on the desktop
+
+The **"Show status line"** switch in the **Caption** section enables the
+caption everywhere: in the settings preview **and on the live wallpaper**.
+The template is a regular `str.format` string; expand **"All caption
+parameters"** in the panel to browse the full list.
+
+Most useful placeholders:
+
+| Placeholder | Meaning |
+|---|---|
+| `{title}`, `{preset}` | Title and current preset |
+| `{clock}`, `{date}`, `{weekday}` | Current time, date and weekday |
+| `{time}`, `{duration}`, `{frame}` | Position, length and frame number |
+| `{cols}`, `{rows}`, `{cells}` | Character grid size |
+| `{fps}`, `{render_fps}` | Target and actual frame rate |
+| `{out_w}`, `{out_h}` | Finished image size in pixels |
+| `{source_name}`, `{source_kind}`, `{filename}` | Source information |
+| `{color_mode}`, `{charset}`, `{font}`, `{font_size}` | Look of the picture |
+| `{output_brightness}`, `{output_contrast}`, `{output_gamma}` | Output tone |
+| `{version}` | Application version |
+
+Every field of the settings model is also available by its name, for
+example `{scanlines}`, `{bloom}`, `{output_brightness}` or `{speed}`.
+Unknown placeholders are left as-is instead of breaking the caption.
+
 ### Autostart and background operation
 
 The **"Start wallpaper on login"** option in the "Wallpaper" menu creates a file
@@ -129,6 +156,7 @@ python3 -m ascii_wall video.mp4                  # GUI with video
 python3 -m ascii_wall demo                       # demo-scene
 python3 -m ascii_wall video.mp4 --live           # fullscreen immediately
 python3 -m ascii_wall video.mp4 --desktop-proto  # wallpaper layer (X11)
+python3 -m ascii_wall --desktop-proto --no-status # wallpaper without caption
 python3 -m ascii_wall video.mp4 --export out.mp4 # offline-render
 python3 -m ascii_wall video.mp4 --terminal       # ASCII in terminal
 ```

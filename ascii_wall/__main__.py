@@ -89,8 +89,11 @@ def build_parser() -> argparse.ArgumentParser:
                    help="слой обоев как desktop-окно X11 (экспериментально)")
     p.add_argument("--no-click-through", action="store_true",
                    help="не пропускать клики сквозь окно обоев (для отладки)")
-    p.add_argument("--status", action="store_true",
-                   help="рисовать строку статуса на обоях")
+    p.add_argument("--status", dest="status", action="store_true",
+                   default=None,
+                   help="принудительно показать подпись на обоях")
+    p.add_argument("--no-status", dest="status", action="store_false",
+                   help="скрыть подпись на обоях")
     p.add_argument("--config", help="альтернативный файл настроек")
     p.add_argument("--version", action="store_true", help="показать версию")
     p.add_argument("--check", action="store_true",
@@ -184,7 +187,7 @@ def main(argv: list[str] | None = None) -> int:
             return 4
 
         return run_desktop(settings, click_through=not args.no_click_through,
-                           show_status=bool(args.status), config_path=config_path)
+                           show_status=args.status, config_path=config_path)
 
     try:
         from .ui.window import run_app

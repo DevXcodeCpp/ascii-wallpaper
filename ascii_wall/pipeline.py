@@ -259,7 +259,15 @@ class Pipeline:
                 self._last_seq = seq
             self._needs_render = False
             t0 = time.perf_counter()
-            ctx["time"] = source.position
+            ctx.update({
+                "time": source.position,
+                "duration": source.duration,
+                "render_fps": self.render_fps,
+                "frame": self.rendered + 1,
+                "decode": getattr(source, "decode_mode", ""),
+                "detail": getattr(source, "detail", ""),
+                "error": self.error or getattr(source, "error", ""),
+            })
             try:
                 with self._lock:
                     # Пока ждали кадр, configure() мог заменить источник или
@@ -290,7 +298,15 @@ class Pipeline:
             seq, frame = self.source.get(0.5)
             if frame is None:
                 return self.frame
-            self.frame = self.engine.render(frame, {"time": self.source.position}).copy()
+            self.frame = self.engine.render(frame, {
+                "time": self.source.position,
+                "duration": self.source.duration,
+                "render_fps": self.render_fps,
+                "frame": self.rendered + 1,
+                "decode": getattr(self.source, "decode_mode", ""),
+                "detail": getattr(self.source, "detail", ""),
+                "error": self.error or getattr(self.source, "error", ""),
+            }).copy()
             self.version += 1
             return self.frame
 
