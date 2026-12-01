@@ -5,6 +5,9 @@
 Живые цветные ASCII-обои для Linux: видео, картинка, камера или демо
 превращаются в анимированное полотно из символов прямо на рабочем столе.
 
+[![CI](https://github.com/DevXcodeCpp/ascii-wallpaper/actions/workflows/ci.yml/badge.svg)](https://github.com/DevXcodeCpp/ascii-wallpaper/actions/workflows/ci.yml)
+[![Releases](https://img.shields.io/github/v/release/DevXcodeCpp/ascii-wallpaper?label=releases)](https://github.com/DevXcodeCpp/ascii-wallpaper/releases)
+
 ![Живые обои на весь экран](assets/screenshots/fullscreen.png)
 
 ![Интерфейс с настройками](assets/screenshots/gui.png)

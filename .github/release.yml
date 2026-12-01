@@ -1,0 +1,12 @@
+changelog:
+  categories:
+    - title: Новые возможности
+      labels: ["enhancement", "feature"]
+    - title: Исправления
+      labels: ["bug", "fix"]
+    - title: Надёжность и производительность
+      labels: ["reliability", "performance"]
+    - title: Документация
+      labels: ["documentation"]
+    - title: Прочее
+      labels: ["*"]

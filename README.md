@@ -6,6 +6,9 @@ Live, colorful ASCII wallpaper for Linux:
 turn video, images, a camera feed, or
 a demo into an animated character canvas right on your desktop.
 
+[![CI](https://github.com/DevXcodeCpp/ascii-wallpaper/actions/workflows/ci.yml/badge.svg)](https://github.com/DevXcodeCpp/ascii-wallpaper/actions/workflows/ci.yml)
+[![Releases](https://img.shields.io/github/v/release/DevXcodeCpp/ascii-wallpaper?label=releases)](https://github.com/DevXcodeCpp/ascii-wallpaper/releases)
+
 ![Fullscreen live wallpaper](assets/screenshots/fullscreen.png)
 
 ![Settings interface](assets/screenshots/gui.png)
