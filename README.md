@@ -10,18 +10,25 @@ a demo into an animated character canvas right on your desktop.
 [![Releases](https://img.shields.io/github/v/release/DevXcodeCpp/ascii-wallpaper?label=releases)](https://github.com/DevXcodeCpp/ascii-wallpaper/releases)
 
 ![Fullscreen live wallpaper](assets/screenshots/fullscreen.png)
+*Fullscreen preview: dense ASCII rendering of a sunset over the mountains.*
 
 ![Settings interface](assets/screenshots/gui.png)
+*Main window: live preview, sources, grid, symbols and output settings.*
+
+![Application settings](assets/screenshots/settings.png)
+*Application settings: interface language, autostart and battery mode.*
 
 <p align="center">
   <img src="assets/screenshots/preview.gif" alt="ASCII wallpaper animation" width="720">
 </p>
 
+> Русская версия интерфейса и скриншоты — в [README.ru.md](README.ru.md).
+
 ## Features
 - **Sources:** video file, image, camera, built-in demo.
 - Live desktop layer. A separate X11 "DESKTOP"-type window sits behind all other windows. DING icons remain on top and clickable, and mouse clicks pass through the wallpaper.
 - **All settings in the GUI:** resolution, font, character set, output brightness, contrast and gamma, symbol exposure, color, dithering, effects, and more. Changes are applied on the fly, without restarting.
-- **Flexible desktop caption:** the status line is rendered both in the preview and on live wallpaper. The template supports more than 40 placeholders and all setting fields.
+- **Flexible desktop caption:** the status line is rendered both in the preview and on live wallpaper. The template supports more than 70 placeholders and all setting fields.
 - **Russian and English UI.** The language is selected in application settings; **English is used by default**, and Russian or automatic locale detection can be enabled there.
 - **Application settings:** language, autostart, battery mode, pause when covered, and dependency check live in a separate window (gear icon in the header or `Ctrl+,`).
 - **Presets:** "Winter Night", "Green Terminal", "Neon", "Matrix", "Newspaper", "Dots", "No Effects". Custom presets can be saved.
@@ -239,11 +246,15 @@ ascii_wall/
   engine.py       render ASCII-canvas
   pipeline.py     frame pipeline, pacing, settings switching
   sources.py      video/camera/image/demo via ffmpeg
+  caption.py      status-line placeholders and formatting
+  i18n.py         Russian and English UI strings
   power.py        battery power limits
   live.py         background wallpaper: PID, reload, autostart
+  desktop_backend.py  X11/Wayland backend selection
   x11desk.py      X11 layer: desktop window, click-through, work area
   ui/             GTK4 interface, preview, dialogs
 tests/            unit tests
+packaging/        deb, rpm, Flatpak and AUR builds
 ```
 
 ## Tests

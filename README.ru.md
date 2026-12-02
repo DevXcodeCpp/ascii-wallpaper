@@ -8,13 +8,20 @@
 [![CI](https://github.com/DevXcodeCpp/ascii-wallpaper/actions/workflows/ci.yml/badge.svg)](https://github.com/DevXcodeCpp/ascii-wallpaper/actions/workflows/ci.yml)
 [![Releases](https://img.shields.io/github/v/release/DevXcodeCpp/ascii-wallpaper?label=releases)](https://github.com/DevXcodeCpp/ascii-wallpaper/releases)
 
-![Живые обои на весь экран](assets/screenshots/fullscreen.png)
+![Живые обои на весь экран](assets/screenshots/ru/fullscreen.png)
+*Полноэкранный предпросмотр: плотный ASCII-пейзаж с закатом над горами.*
 
-![Интерфейс с настройками](assets/screenshots/gui.png)
+![Интерфейс с настройками](assets/screenshots/ru/gui.png)
+*Главное окно: живой предпросмотр, источник, сетка, символы и вывод.*
+
+![Настройки приложения](assets/screenshots/ru/settings.png)
+*Настройки приложения: язык интерфейса, автозапуск и режим батареи.*
 
 <p align="center">
-  <img src="assets/screenshots/preview.gif" alt="Анимация ASCII-обоев" width="720">
+  <img src="assets/screenshots/ru/preview.gif" alt="Анимация ASCII-обоев" width="720">
 </p>
+
+> English UI and screenshots: [README.md](README.md).
 
 ## Что умеет
 
@@ -27,7 +34,7 @@
   дизеринг, эффекты и многое другое.
   Изменения применяются к обоям на лету, без перезапуска.
 - **Гибкая подпись:** строка статуса рисуется и в предпросмотре, и на
-  живых обоях. В шаблоне больше 40 параметров и все поля настроек.
+  живых обоях. В шаблоне больше 70 параметров и все поля настроек.
 - **Русский и английский интерфейс.** Язык выбирается в настройках
   приложения; по умолчанию интерфейс английский, можно включить русский
   или автоопределение по локали.
@@ -255,11 +262,15 @@ ascii_wall/
   engine.py       рендер ASCII-полотна
   pipeline.py     поток кадров, пейсинг, переключение настроек
   sources.py      видео/камера/картинка/демо через ffmpeg
+  caption.py      параметры и форматирование строки статуса
+  i18n.py         строки интерфейса на русском и английском
   power.py        ограничения на батарее
   live.py         фоновая работа обоев: PID, перезагрузка, автозапуск
+  desktop_backend.py  выбор бэкенда X11/Wayland
   x11desk.py      X11-слой: desktop-окно, клики сквозь, рабочая область
   ui/             GTK4-интерфейс, предпросмотр, диалоги
 tests/            unit-тесты
+packaging/        сборки deb, rpm, Flatpak и AUR
 ```
 
 ## Тесты
