@@ -8,7 +8,7 @@ Release:        1%{?dist}
 Summary:        Live colored ASCII wallpaper for Linux
 License:        MIT
 URL:            https://github.com/DevXcodeCpp/ascii-wallpaper
-Source0:        %{url}/archive/refs/tags/v%{version}.tar.gz
+Source0:        %{url}/archive/refs/tags/v%{version}.tar.gz#/ascii-wallpaper-%{version}.tar.gz
 BuildArch:      noarch
 
 Requires:       python3 >= 3.10
