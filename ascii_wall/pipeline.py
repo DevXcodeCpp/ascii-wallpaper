@@ -184,6 +184,31 @@ class Pipeline:
         with self._lock:
             return self.version, self.frame
 
+    def nudge(self) -> None:
+        """Попросить перерисовать последний кадр без ожидания источника.
+
+        Нужно предпросмотру и статичным картинкам: если новых кадров нет,
+        версия не меняется и виджет может остаться без текстуры.
+        """
+        with self._lock:
+            self._needs_render = True
+
+    def alive(self) -> bool:
+        return bool(self._thread and self._thread.is_alive())
+
+    def ensure_running(self) -> None:
+        """Перезапустить поток рендера, если он неожиданно завершился."""
+        with self._lock:
+            if self._thread is not None and self._thread.is_alive():
+                return
+            if self._stop.is_set():
+                self._stop.clear()
+            self.error = ""
+            self._needs_render = True
+            self._thread = threading.Thread(
+                target=self._loop, name="ascii-render", daemon=True)
+            self._thread.start()
+
     def grab(self) -> Optional[np.ndarray]:
         with self._lock:
             return None if self.frame is None else self.frame.copy()
@@ -246,7 +271,12 @@ class Pipeline:
                     break
             next_at = max(next_at + interval, time.perf_counter() - interval)
 
-            seq, frame = source.get(0.2)
+            try:
+                seq, frame = source.get(0.2)
+            except Exception as exc:  # pragma: no cover - защита от источника
+                self.error = f"Ошибка источника: {exc}"
+                self._stop.wait(0.2)
+                continue
             if frame is None and self._needs_render:
                 # Кадр не обновился, но поменялись настройки — перерисуем
                 # последний (важно для статичных картинок).

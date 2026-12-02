@@ -14,6 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 import numpy as np
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -63,6 +64,30 @@ def wait_frame(pipe: Pipeline, timeout: float = 5.0) -> np.ndarray:
             return frame
         time.sleep(0.02)
     raise AssertionError("пайплайн не выдал кадр")
+
+
+class PreviewRecoveryTests(unittest.TestCase):
+    def test_nudge_repaints_static_image(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "still.png"
+            Image.new("RGB", (64, 36), (30, 90, 30)).save(path)
+            pipe = Pipeline(small_settings(source_kind="image",
+                                           source=str(path)))
+            try:
+                wait_frame(pipe)
+                version, _frame = pipe.snapshot()
+                pipe.nudge()
+                deadline = time.monotonic() + 3.0
+                while time.monotonic() < deadline:
+                    if pipe.snapshot()[0] > version:
+                        break
+                    time.sleep(0.02)
+                self.assertGreater(pipe.snapshot()[0], version)
+                self.assertTrue(pipe.alive())
+                pipe.ensure_running()
+                self.assertTrue(pipe.alive())
+            finally:
+                pipe.close()
 
 
 class PipelineLifecycleTests(unittest.TestCase):

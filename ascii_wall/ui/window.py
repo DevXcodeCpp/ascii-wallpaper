@@ -216,6 +216,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._sync_play_icon()
 
         self._preview_ms = self._preview_interval()
+        self._preview_seen_at = time.monotonic()
         GLib.timeout_add(self._preview_ms, self._tick_preview)
         GLib.timeout_add(300, self._tick_status)
         GLib.timeout_add(900, self._greet)
@@ -628,10 +629,30 @@ class MainWindow(Gtk.ApplicationWindow):
     def _tick_preview(self) -> bool:
         if self._closing:
             return False
+        updated = False
         try:
-            self.preview.refresh()
+            updated = self.preview.refresh()
         except Exception:
             pass
+        now = time.monotonic()
+        if updated:
+            self._preview_seen_at = now
+        elif self.pipeline.playing:
+            # Страховка от «чёрного» предпросмотра: если новый кадр давно
+            # не приходил, просим перерисовать последний. Если поток
+            # рендера умер — поднимаем его заново.
+            stalled = now - self._preview_seen_at
+            if stalled > 1.2:
+                try:
+                    self.pipeline.nudge()
+                except Exception:
+                    pass
+            if stalled > 5.0:
+                try:
+                    self.pipeline.ensure_running()
+                except Exception:
+                    pass
+                self._preview_seen_at = now
         interval = self._preview_interval()
         if interval != self._preview_ms:
             # FPS сменился (слайдер или лимит батареи) — перепланируем.
