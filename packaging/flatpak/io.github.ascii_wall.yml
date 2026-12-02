@@ -13,6 +13,8 @@ finish-args:
   - --filesystem=home
   - --filesystem=/run/udev:ro
   - --talk-name=org.freedesktop.portal.Desktop
+  # ffmpeg-full кладёт бинарники в /app/lib/ffmpeg/bin.
+  - --env=PATH=/app/bin:/usr/bin:/app/lib/ffmpeg/bin
 
 add-extensions:
   org.freedesktop.Platform.ffmpeg-full:
