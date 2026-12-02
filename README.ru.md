@@ -87,6 +87,18 @@ pip install -r requirements.txt
 ./uninstall.sh
 ```
 
+### Готовые пакеты
+
+В релизах лежат `.deb`, `.rpm`, Flatpak и пакет для Arch (AUR):
+
+```bash
+sudo apt install ./ascii-wallpaper_*_all.deb      # Debian / Ubuntu
+sudo dnf install ./ascii-wallpaper-*.noarch.rpm   # Fedora
+flatpak install --user ascii-wallpaper.flatpak    # Flatpak
+```
+
+Как собрать самому — см. [`packaging/README.md`](packaging/README.md).
+
 ## Использование
 
 1. Нажмите **«Открыть»** и выберите видео или картинку — либо перетащите

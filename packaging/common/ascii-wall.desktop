@@ -1,0 +1,22 @@
+[Desktop Entry]
+Type=Application
+Name=ASCII Wallpaper
+Name[ru]=ASCII-обои
+GenericName=Live ASCII wallpaper
+GenericName[ru]=Живые ASCII-обои
+Comment=Live colored ASCII wallpaper from video
+Comment[ru]=Живые цветные ASCII-обои из видео
+Exec=ascii-wall
+TryExec=ascii-wall
+Icon=io.github.ascii_wall
+Terminal=false
+Categories=AudioVideo;Video;
+Keywords=ascii;wallpaper;video;animation;обои;арт;
+StartupNotify=true
+StartupWMClass=io.github.ascii_wall
+Actions=Desktop;
+
+[Desktop Action Desktop]
+Name=Start wallpaper layer (X11)
+Name[ru]=Запустить слой обоев (X11)
+Exec=ascii-wall --desktop-proto

@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ascii-wallpaper"
-version = "1.0.0"
+version = "1.1.0"
 description = "Живые цветные ASCII-обои для Linux: видео, камера, картинка и демо"
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [{name = "DevXcodeCpp"}]
 dependencies = [

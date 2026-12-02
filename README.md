@@ -75,6 +75,19 @@ Add the application to the **GNOME** application menu:
 ./install.sh
 ```
 
+### Prebuilt packages
+
+Release assets include `.deb`, `.rpm`, a Flatpak bundle and an Arch
+(AUR) package:
+
+```bash
+sudo apt install ./ascii-wallpaper_*_all.deb      # Debian / Ubuntu
+sudo dnf install ./ascii-wallpaper-*.noarch.rpm   # Fedora
+flatpak install --user ascii-wallpaper.flatpak    # Flatpak
+```
+
+Build them yourself — see [`packaging/README.md`](packaging/README.md).
+
 An "ASCII Wallpaper" entry will appear, with a separate
 "Start wallpaper layer (X11)" action.
 Remove the launcher (settings and presets will remain):

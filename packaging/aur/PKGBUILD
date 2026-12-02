@@ -1,0 +1,29 @@
+# Maintainer: DevXcodeCpp <devxcodecpp@users.noreply.github.com>
+pkgname=ascii-wallpaper
+pkgver=1.1.0
+pkgrel=1
+pkgdesc="Live colored ASCII wallpaper for Linux"
+arch=('any')
+url="https://github.com/DevXcodeCpp/ascii-wallpaper"
+license=('MIT')
+depends=('python' 'python-numpy' 'python-pillow' 'python-gobject' 'gtk4' 'ffmpeg')
+makedepends=()
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  local python_sitelib
+  python_sitelib="$(python -c 'import sysconfig; print(sysconfig.get_path("purelib"))')"
+
+  install -Dm755 packaging/common/ascii-wall "$pkgdir/usr/bin/ascii-wall"
+  install -Dm644 packaging/common/ascii-wall.desktop \
+    "$pkgdir/usr/share/applications/io.github.ascii_wall.desktop"
+  install -Dm644 assets/ascii-wall.svg \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/io.github.ascii_wall.svg"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+
+  install -d "$pkgdir$python_sitelib"
+  cp -r ascii_wall "$pkgdir$python_sitelib/"
+  find "$pkgdir$python_sitelib/ascii_wall" -name '__pycache__' \
+    -type d -prune -exec rm -rf {} +
+}

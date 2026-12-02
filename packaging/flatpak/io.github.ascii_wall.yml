@@ -1,0 +1,48 @@
+app-id: io.github.ascii_wall
+runtime: org.gnome.Platform
+runtime-version: '48'
+sdk: org.gnome.Sdk
+command: ascii-wall
+
+finish-args:
+  - --share=ipc
+  - --share=network
+  - --socket=wayland
+  - --socket=x11
+  - --device=dri
+  - --filesystem=home
+  - --filesystem=/run/udev:ro
+  - --talk-name=org.freedesktop.portal.Desktop
+
+add-extensions:
+  org.freedesktop.Platform.ffmpeg-full:
+    directory: lib/ffmpeg
+    add-ld-path: .
+    version: '24.08'
+    autodownload: true
+
+cleanup:
+  - /include
+  - /lib/pkgconfig
+  - /share/man
+  - '*.a'
+  - '*.la'
+
+modules:
+  # Генерируется в CI: python3 -m flatpak_pip_generator numpy Pillow
+  - python3-modules.json
+
+  - name: ascii-wallpaper
+    buildsystem: simple
+    build-commands:
+      - python3 -m pip install --no-deps --no-build-isolation --prefix=/app .
+      - install -Dpm 644 packaging/common/ascii-wall.desktop
+        /app/share/applications/io.github.ascii_wall.desktop
+      - install -Dpm 644 assets/ascii-wall.svg
+        /app/share/icons/hicolor/scalable/apps/io.github.ascii_wall.svg
+      - install -Dpm 644 README.md README.ru.md CHANGELOG.md LICENSE
+        -t /app/share/doc/ascii-wallpaper/
+    sources:
+      - type: archive
+        path: ascii-wallpaper.tar.gz
+        strip-components: 1

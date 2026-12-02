@@ -13,6 +13,6 @@
     terminal   — проигрывание прямо в терминале (ANSI truecolor)
 """
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 __app_id__ = "io.github.ascii_wall"
 __app_name__ = "ASCII Wallpaper"
