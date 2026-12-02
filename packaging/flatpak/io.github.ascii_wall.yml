@@ -47,4 +47,3 @@ modules:
     sources:
       - type: archive
         path: ascii-wallpaper.tar.gz
-        strip-components: 1
