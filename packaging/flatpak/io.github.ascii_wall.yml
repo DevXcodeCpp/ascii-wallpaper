@@ -31,7 +31,7 @@ cleanup:
   - '*.la'
 
 modules:
-  # Генерируется в CI: python3 -m flatpak_pip_generator numpy Pillow
+  # Генерируется в CI: flatpak_pip_generator --prefer-wheels numpy,Pillow
   - python3-modules.json
 
   - name: ascii-wallpaper
