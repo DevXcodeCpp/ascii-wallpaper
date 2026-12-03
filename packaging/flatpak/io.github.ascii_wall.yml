@@ -47,3 +47,6 @@ modules:
     sources:
       - type: archive
         path: ascii-wallpaper.tar.gz
+        # git archive кладёт файлы в корень; по умолчанию flatpak-builder
+        # срезает первый компонент пути и теряет pyproject.toml.
+        strip-components: 0
