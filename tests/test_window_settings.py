@@ -15,8 +15,14 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ascii_wall.ui.controls import SettingsPanel  # noqa: E402
-from ascii_wall.ui.window import MainWindow  # noqa: E402
+try:
+    from ascii_wall.ui.controls import SettingsPanel  # noqa: E402
+    from ascii_wall.ui.window import MainWindow  # noqa: E402
+except ImportError:  # в чистом окружении без PyGObject тесты UI пропускаем
+    SettingsPanel = None
+    MainWindow = None
+
+HAS_GTK = MainWindow is not None
 
 
 def bare_window():
@@ -39,6 +45,7 @@ def bare_window():
     return win
 
 
+@unittest.skipUnless(HAS_GTK, "GTK4/PyGObject is not installed")
 class SettingsChangeTests(unittest.TestCase):
     def test_structural_change_is_saved_and_reconfigured(self):
         win = bare_window()
@@ -69,6 +76,7 @@ class SettingsChangeTests(unittest.TestCase):
         self.assertEqual(win._cfg_id, 0)
 
 
+@unittest.skipUnless(HAS_GTK, "GTK4/PyGObject is not installed")
 class PreviewKeepsRunningTests(unittest.TestCase):
     def test_preview_renders_while_desktop_layer_runs(self):
         win = bare_window()
@@ -90,6 +98,7 @@ class PreviewKeepsRunningTests(unittest.TestCase):
         win.pipeline.set_playing.assert_called_once_with(False)
 
 
+@unittest.skipUnless(HAS_GTK, "GTK4/PyGObject is not installed")
 class SaveAndPushTests(unittest.TestCase):
     def test_saves_and_reloads_running_wallpaper(self):
         win = bare_window()
@@ -112,6 +121,7 @@ class SaveAndPushTests(unittest.TestCase):
             reload.assert_not_called()
 
 
+@unittest.skipUnless(HAS_GTK, "GTK4/PyGObject is not installed")
 class CanvasHintTests(unittest.TestCase):
     def test_hint_is_shown_and_hidden(self):
         panel = SimpleNamespace(_canvas_hint=mock.Mock())

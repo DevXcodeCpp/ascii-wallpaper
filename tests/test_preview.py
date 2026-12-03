@@ -12,7 +12,12 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from ascii_wall.ui.preview import Preview  # noqa: E402
+try:
+    from ascii_wall.ui.preview import Preview  # noqa: E402
+except ImportError:  # в чистом окружении без PyGObject тесты UI пропускаем
+    Preview = None
+
+HAS_GTK = Preview is not None
 
 
 def fake_preview(rgb=None, version=0, paintable=object(), needs=False):
@@ -26,6 +31,7 @@ def fake_preview(rgb=None, version=0, paintable=object(), needs=False):
     return view
 
 
+@unittest.skipUnless(HAS_GTK, "GTK4/PyGObject is not installed")
 class PreviewRefreshTests(unittest.TestCase):
     def test_paints_new_frame(self):
         rgb = np.zeros((4, 4, 3), dtype=np.uint8)
