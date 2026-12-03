@@ -3,7 +3,7 @@
 %{!?python3_sitelib: %global python3_sitelib %(%{__python3} -c "import sysconfig; print(sysconfig.get_path('purelib'))")}
 
 Name:           ascii-wallpaper
-Version:        1.1.0
+Version:        1.1.1
 Release:        1%{?dist}
 Summary:        Live colored ASCII wallpaper for Linux
 License:        MIT
@@ -51,5 +51,7 @@ install -Dpm 644 assets/ascii-wall.svg \
 %{_datadir}/icons/hicolor/scalable/apps/%{appid}.svg
 
 %changelog
+* Thu Dec 03 2026 DevXcodeCpp <devxcodecpp@users.noreply.github.com> - 1.1.1-1
+- Preview keeps updating with live wallpaper; settings apply immediately.
 * Wed Dec 02 2026 DevXcodeCpp <devxcodecpp@users.noreply.github.com> - 1.1.0-1
 - English UI by default, bilingual screenshots and packages.

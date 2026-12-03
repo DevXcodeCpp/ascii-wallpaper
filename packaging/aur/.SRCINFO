@@ -1,6 +1,6 @@
 pkgbase = ascii-wallpaper
 	pkgdesc = Live colored ASCII wallpaper for Linux
-	pkgver = 1.1.0
+	pkgver = 1.1.1
 	pkgrel = 1
 	url = https://github.com/DevXcodeCpp/ascii-wallpaper
 	arch = any
@@ -11,7 +11,7 @@ pkgbase = ascii-wallpaper
 	depends = python-gobject
 	depends = gtk4
 	depends = ffmpeg
-	source = ascii-wallpaper-1.1.0.tar.gz::https://github.com/DevXcodeCpp/ascii-wallpaper/archive/refs/tags/v1.1.0.tar.gz
+	source = ascii-wallpaper-1.1.1.tar.gz::https://github.com/DevXcodeCpp/ascii-wallpaper/archive/refs/tags/v1.1.1.tar.gz
 	sha256sums = SKIP
 
 pkgname = ascii-wallpaper

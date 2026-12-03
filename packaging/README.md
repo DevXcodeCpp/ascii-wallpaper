@@ -2,7 +2,7 @@
 
 Все пакеты собираются из одного дерева и ставят команду `ascii-wall`,
 .desktop-файл и иконку. Версия берётся из `ascii_wall.__version__` или из
-тега релиза (`v1.1.0` → `1.1.0`).
+тега релиза (`v1.1.1` → `1.1.1`).
 
 ## Debian / Ubuntu (.deb)
 
@@ -10,8 +10,8 @@
 
 ```bash
 ./packaging/deb/build.sh
-# dist/ascii-wallpaper_1.1.0_all.deb
-sudo apt install ./dist/ascii-wallpaper_1.1.0_all.deb
+# dist/ascii-wallpaper_1.1.1_all.deb
+sudo apt install ./dist/ascii-wallpaper_1.1.1_all.deb
 ```
 
 Скрипт кладёт пакет в `/usr/lib/python3/dist-packages`, поэтому
