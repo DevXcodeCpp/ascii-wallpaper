@@ -81,6 +81,7 @@ class SettingsPanel(Gtk.ScrolledWindow):
         self.set_child(outer)
         self._outer = outer
         self._grid_label = None
+        self._canvas_hint = None
 
         self._build_source(outer, canvases)
         self._build_grid(outer, canvases)
@@ -324,6 +325,14 @@ class SettingsPanel(Gtk.ScrolledWindow):
         self._syncers.append(sync)
         self._row(body, tr("Разрешение"), dd)
 
+        hint = _label("", "hint")
+        hint.set_wrap(True)
+        hint.set_xalign(0.0)
+        hint.set_max_width_chars(44)
+        hint.set_visible(False)
+        body.append(hint)
+        self._canvas_hint = hint
+
         families = fonts.mono_families()
         if self.settings.font_family not in families:
             families = [self.settings.font_family] + families
@@ -443,9 +452,14 @@ class SettingsPanel(Gtk.ScrolledWindow):
         finally:
             self._syncing = False
 
+    def set_canvas_hint(self, text: str) -> None:
+        """Пояснить, почему выбранное разрешение ограничено питанием."""
+        if self._canvas_hint is None:
+            return
+        self._canvas_hint.set_text(text)
+        self._canvas_hint.set_visible(bool(text))
+
     def set_source_label(self, text: str) -> None:
-        if self._grid_label is not None:
-            pass
         try:
             self._source_label.set_text(text)
         except Exception:

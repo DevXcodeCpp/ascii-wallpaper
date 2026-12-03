@@ -104,7 +104,6 @@ class MainWindow(Gtk.ApplicationWindow):
         self._cfg_id = 0
         self._autosave_id = 0
         self._user_paused = False
-        self._live_paused = False
         self._seek_hold = 0.0
         self._duration = -1.0
         self._last_error = ""
@@ -214,6 +213,7 @@ class MainWindow(Gtk.ApplicationWindow):
 
         self._update_source_label()
         self._sync_play_icon()
+        self._update_power_hint()
 
         self._preview_ms = self._preview_interval()
         self._preview_seen_at = time.monotonic()
@@ -526,11 +526,13 @@ class MainWindow(Gtk.ApplicationWindow):
     # настройки
     # ------------------------------------------------------------------
     def _on_setting_change(self, field: str) -> None:
+        # Любое изменение должно попасть в config.json: по нему работают
+        # живые обои и восстанавливается состояние после перезапуска.
+        self._schedule_autosave()
         if field in STRUCTURAL or field in SOURCE_REBUILD:
             self._schedule_reconfigure()
             return
         self.pipeline.configure(self.settings)
-        self._schedule_autosave()
         if field == "status_text":
             self._refresh_status_now()
 
@@ -546,6 +548,12 @@ class MainWindow(Gtk.ApplicationWindow):
         self.pipeline.configure(self.settings)
         self._sync_play_icon()
         self._duration = -1.0
+        # Структурные правки (разрешение, шрифт, символы) применяем
+        # сразу, не дожидаясь двухсекундного автосохранения.
+        if self._autosave_id:
+            GLib.source_remove(self._autosave_id)
+            self._autosave_id = 0
+        self._save_and_push()
         return False
 
     def _refresh_status_now(self) -> None:
@@ -561,8 +569,21 @@ class MainWindow(Gtk.ApplicationWindow):
     def _autosave(self) -> bool:
         self._autosave_id = 0
         if not self._closing:
-            self._save_settings()
+            self._save_and_push()
         return False
+
+    def _save_and_push(self) -> None:
+        """Записать настройки и сразу попросить обои перечитать их."""
+        try:
+            self._save_settings()
+        except Exception:
+            pass
+        pid = self._desk_pid()
+        if pid:
+            try:
+                live.request_reload(pid)
+            except Exception:
+                pass
 
     def _save_settings(self) -> None:
         try:
@@ -586,10 +607,10 @@ class MainWindow(Gtk.ApplicationWindow):
         self.play_btn.set_icon_name(name)
 
     def _apply_playing(self) -> None:
-        """Единая точка: рендерим, только если пользователь не на паузе,
-        окно видимо и живые обои не рисуются отдельным процессом."""
-        playing = (not self._user_paused and not self._live_paused
-                   and self.get_visible())
+        """Единая точка: рендерим, только если пользователь не на паузе
+        и окно видимо. Живые обои идут отдельным процессом, но
+        предпросмотр в окне должен продолжать обновляться."""
+        playing = not self._user_paused and self.get_visible()
         self.pipeline.set_playing(playing)
         self._sync_play_icon()
 
@@ -603,7 +624,7 @@ class MainWindow(Gtk.ApplicationWindow):
         was_paused = self._user_paused
         self.pipeline.seek(max(0.0, float(value)))
         self._seek_hold = time.monotonic()
-        if was_paused and not self._live_paused:
+        if was_paused:
             self.pipeline.set_playing(True)
             GLib.timeout_add(230, self._pause_after_seek, True)
         return False
@@ -717,11 +738,27 @@ class MainWindow(Gtk.ApplicationWindow):
             try:
                 text = power.describe(self.settings)
                 if self.pipeline.power_limited:
-                    text += " (применено)"
+                    text += tr(" (применено)")
                 self.power_label.set_text(text)
+                self._update_power_hint()
             except Exception:
                 pass
         return True
+
+    def _update_power_hint(self) -> None:
+        """Подсказать у выбора разрешения, что полотно ужато питанием.
+
+        Иначе выбор 1600×900/1920×1080 на батарее выглядит как «не работает»:
+        значение меняется, а рендер остаётся 1280×720.
+        """
+        text = ""
+        if self.pipeline.power_limited:
+            text = tr("Батарея: полотно ограничено до {w}×{h}. Отключите оптимизацию в настройках.",
+                      w=power.BATTERY_CANVAS_W, h=power.BATTERY_CANVAS_H)
+        try:
+            self.panel.set_canvas_hint(text)
+        except Exception:
+            pass
 
     def _greet(self) -> bool:
         if self._closing:
@@ -929,7 +966,6 @@ class MainWindow(Gtk.ApplicationWindow):
             return False
         self._ensure_autostart()
         if self._desk_alive():
-            self._live_paused = True
             self.live_btn.set_label("Остановить живые обои")
             self._apply_playing()
             if not self._live_timer:
@@ -974,8 +1010,8 @@ class MainWindow(Gtk.ApplicationWindow):
             live.claim(self._desk_proc.pid)
         except Exception:
             pass
-        # Обои рисует отдельный процесс: свой пайплайн в GUI больше не нужен.
-        self._live_paused = True
+        # Обои рисует отдельный процесс, но предпросмотр в окне остаётся
+        # живым: иначе он замирает на последнем кадре или остаётся чёрным.
         self._apply_playing()
         self.live_btn.set_label("Остановить живые обои")
         self._wallpaper_popover.popdown()
@@ -993,7 +1029,6 @@ class MainWindow(Gtk.ApplicationWindow):
         self._live_timer = 0
         self._desk_proc = None
         live.release()
-        self._live_paused = False
         self._apply_playing()
         self.live_btn.set_label("Включить живые обои")
         err = ""
@@ -1029,7 +1064,6 @@ class MainWindow(Gtk.ApplicationWindow):
             live.stop(pid)
         if target is not None:
             live.release(target)
-        self._live_paused = False
         if not self._closing:
             self._apply_playing()
         self.live_btn.set_label("Включить живые обои")
@@ -1045,6 +1079,7 @@ class MainWindow(Gtk.ApplicationWindow):
             pass
         self._power_at = 0.0
         self.power_label.set_text(power.describe(self.settings))
+        self._update_power_hint()
         if enabled:
             self.show_toast(tr("На батарее: до 1280×720 и 12 fps"))
         else:

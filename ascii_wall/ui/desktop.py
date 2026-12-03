@@ -77,6 +77,20 @@ def _surface_xid(window: Gtk.Window) -> int:
         return 0
 
 
+def _config_stamp(path) -> tuple[int, int, int] | None:
+    """Отпечаток файла настроек: mtime в наносекундах, размер и inode.
+
+    Одного `st_mtime` во float недостаточно: две быстрые атомарные
+    записи могут дать одинаковое значение, и слой обоев пропустит
+    обновление.
+    """
+    try:
+        st = path.stat()
+    except OSError:
+        return None
+    return (st.st_mtime_ns, st.st_size, st.st_ino)
+
+
 class WallpaperWindow(Gtk.ApplicationWindow):
     def __init__(self, app: Gtk.Application, settings: Settings,
                  click_through: bool = True, config_path=None,
@@ -88,12 +102,7 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         self.pipeline = Pipeline(settings)
         self.show_status = show_status
         self._config_path = config_path
-        self._cfg_mtime = 0.0
-        if config_path is not None:
-            try:
-                self._cfg_mtime = config_path.stat().st_mtime
-            except OSError:
-                self._cfg_mtime = 0.0
+        self._cfg_stamp = _config_stamp(config_path) if config_path is not None else None
         self.set_decorated(False)
         self.set_resizable(False)
 
@@ -162,11 +171,10 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         """GUI пишет config.json — подхватываем изменения на лету."""
         if self._closing or self._config_path is None:
             return False
-        try:
-            mtime = self._config_path.stat().st_mtime
-        except OSError:
+        stamp = _config_stamp(self._config_path)
+        if stamp is None:
             return True
-        if mtime == self._cfg_mtime:
+        if stamp == self._cfg_stamp:
             return True
         try:
             fresh = Settings.try_load(self._config_path)
@@ -176,7 +184,7 @@ class WallpaperWindow(Gtk.ApplicationWindow):
             # Файл мог читаться в момент замены/записи. Не трогаем текущие
             # настройки и повторим на следующем тике.
             return True
-        self._cfg_mtime = mtime
+        self._cfg_stamp = stamp
         i18n.configure(fresh.language)
         cap_canvas_to_display(fresh)
         # None — не трогаем подпись из config.json: она общая с окном
@@ -193,7 +201,7 @@ class WallpaperWindow(Gtk.ApplicationWindow):
         if self._closing:
             return False
         if self._config_path is not None:
-            self._cfg_mtime = 0.0
+            self._cfg_stamp = None
             self._watch_config()
         print("обои обновлены по запросу", flush=True)
         return True

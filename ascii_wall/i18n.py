@@ -180,6 +180,9 @@ _EN: dict[str, str] = {
     "На батарее: до 1280×720 и 12 fps":
         "On battery: up to 1280×720 and 12 fps",
     "Ограничения на батарее выключены": "Battery limits disabled",
+    " (применено)": " (applied)",
+    "Батарея: полотно ограничено до {w}×{h}. Отключите оптимизацию в настройках.":
+        "Battery: canvas limited to {w}×{h}. Disable battery optimization in settings.",
     "F11 или Esc — вернуться в настройки":
         "F11 or Esc to return to settings",
     "Слой обоев остановился. {err}": "Wallpaper layer stopped. {err}",

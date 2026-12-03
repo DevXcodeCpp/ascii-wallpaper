@@ -45,14 +45,16 @@ class Preview(Gtk.Picture):
         if rgb is not None:
             # Пайплайн мог сбросить version при перезапуске источника.
             if (version != self._version or force or self._needs_repaint
-                    or version < self._version):
+                    or version < self._version
+                    or self.get_paintable() is None):
                 self._rgb = np.ascontiguousarray(rgb)
                 self._paint(self._rgb)
                 self._version = version
                 self._needs_repaint = False
                 return True
             return False
-        if self._rgb is not None and (force or self._needs_repaint):
+        if self._rgb is not None and (force or self._needs_repaint
+                                      or self.get_paintable() is None):
             self._paint(self._rgb)
             self._needs_repaint = False
             return True
