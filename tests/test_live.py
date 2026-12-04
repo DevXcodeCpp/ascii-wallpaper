@@ -47,6 +47,16 @@ class LiveProcessTests(unittest.TestCase):
                 self.assertEqual(live.read_pid(path), os.getpid())
             live.release(os.getpid(), path)
 
+    def test_looks_like_wallpaper_accepts_packaged_command(self):
+        proc = subprocess.Popen(
+            [sys.executable, "-c", "import time; time.sleep(30)",
+             "ascii-wall", "--desktop-proto"])
+        try:
+            self.assertTrue(live._looks_like_wallpaper(proc.pid))
+        finally:
+            proc.terminate()
+            proc.wait(timeout=2.0)
+
     def test_release_keeps_file_for_other_pid(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "desktop.pid"

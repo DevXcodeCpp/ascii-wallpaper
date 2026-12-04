@@ -61,7 +61,10 @@ def _looks_like_wallpaper(pid: int) -> bool:
     except OSError:
         return True  # не Linux или нет доступа — доверяем PID-файлу
     cmd = raw.replace(b"\0", b" ").decode("utf-8", "replace")
-    return "ascii_wall" in cmd and ("--desktop" in cmd or "desktop-proto" in cmd)
+    # Пакет ставит консольную команду ascii-wall, а запуск из репозитория —
+    # python -m ascii_wall. Фоновый слой может быть запущен обоими способами.
+    ours = "ascii_wall" in cmd or "ascii-wall" in cmd
+    return ours and ("--desktop" in cmd or "desktop-proto" in cmd)
 
 
 def _read_raw(path: Path | None = None) -> int | None:

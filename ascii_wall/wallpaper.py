@@ -49,13 +49,13 @@ def set_wallpaper(path: str | Path, options: str = "zoom") -> tuple[bool, str]:
         return False, f"Файл не найден: {p}"
     uri = p.as_uri()
 
-    if shutil.which("gsettings") and (desktop_is_gnome() or True):
+    if shutil.which("gsettings") and desktop_is_gnome():
         if _gsettings_get("picture-uri"):
             _gsettings_set("picture-options", options)
-            ok = True
-            for key in _URI_KEYS:
-                good, err = _gsettings_set(key, uri)
-                ok = ok and good
+            ok, _ = _gsettings_set("picture-uri", uri)
+            # picture-uri-dark появился в GNOME 42. На старых версиях его
+            # отсутствие не должно отменять уже успешную установку.
+            _gsettings_set("picture-uri-dark", uri)
             if ok:
                 return True, "Обои установлены (GNOME)"
     if shutil.which("plasma-apply-wallpaperimage"):

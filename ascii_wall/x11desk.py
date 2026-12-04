@@ -137,7 +137,7 @@ class _X11:
     def set_cardinal(self, win: int, prop: str, value: int) -> None:
         val = ctypes.c_ulong(value)
         self.x11.XChangeProperty(
-            self.dpy, Window(win), self.atom(prop), XA_ATOM, 32,
+            self.dpy, Window(win), self.atom(prop), XA_CARDINAL, 32,
             PROP_MODE_REPLACE, ctypes.byref(val), 1)
         self.x11.XSync(self.dpy, False)
 
@@ -318,10 +318,10 @@ def covered_by_window(own_xid: int) -> bool:
         for win in reversed(windows):        # сверху вниз
             if win == own_xid:
                 continue
-            types = uint_list(win, "_NET_WM_WINDOW_TYPE")
+            types = uint_list(win, "_NET_WM_WINDOW_TYPE", req_type=XA_ATOM)
             if types and types[0] == desktop:
                 continue
-            states = uint_list(win, "_NET_WM_STATE")
+            states = uint_list(win, "_NET_WM_STATE", req_type=XA_ATOM)
             if full in states or (max_v in states and max_h in states):
                 return True
         return False
