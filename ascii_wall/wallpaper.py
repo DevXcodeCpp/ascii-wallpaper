@@ -12,6 +12,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from .i18n import tr
 from .settings import CACHE_DIR
 
 BG_SCHEMA = "org.gnome.desktop.background"
@@ -46,7 +47,7 @@ def set_wallpaper(path: str | Path, options: str = "zoom") -> tuple[bool, str]:
     """Поставить статичную картинку обоями. Возвращает (успех, сообщение)."""
     p = Path(path).expanduser().absolute()
     if not p.exists():
-        return False, f"Файл не найден: {p}"
+        return False, tr("Файл не найден: {p}", p=p)
     uri = p.as_uri()
 
     if shutil.which("gsettings") and desktop_is_gnome():
@@ -57,16 +58,16 @@ def set_wallpaper(path: str | Path, options: str = "zoom") -> tuple[bool, str]:
             # отсутствие не должно отменять уже успешную установку.
             _gsettings_set("picture-uri-dark", uri)
             if ok:
-                return True, "Обои установлены (GNOME)"
+                return True, tr("Обои установлены (GNOME)")
     if shutil.which("plasma-apply-wallpaperimage"):
         ok, err = _run(["plasma-apply-wallpaperimage", str(p)])
         if ok:
-            return True, "Обои установлены (KDE)"
+            return True, tr("Обои установлены (KDE)")
     if shutil.which("feh"):
         ok, err = _run(["feh", "--bg-fill", str(p)])
         if ok:
-            return True, "Обои установлены (feh/X11)"
-    return False, "Не удалось установить обои: нет поддерживаемого окружения"
+            return True, tr("Обои установлены (feh/X11)")
+    return False, tr("Не удалось установить обои: нет поддерживаемого окружения")
 
 
 def save_current_wallpaper() -> str:

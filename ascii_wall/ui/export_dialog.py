@@ -15,7 +15,7 @@ FORMATS = [
     ("MP4 (H.264)", ".mp4"),
     ("WebM (VP9)", ".webm"),
     ("GIF", ".gif"),
-    (tr("PNG-секвенция"), ".png"),
+    ("PNG-секвенция", ".png"),
 ]
 
 
@@ -45,7 +45,8 @@ class ExportDialog(Gtk.Window):
         root.append(grid)
 
         # формат
-        self.fmt = Gtk.DropDown.new_from_strings([f[0] for f in FORMATS])
+        self._format_names = [tr(name) for name, _suffix in FORMATS]
+        self.fmt = Gtk.DropDown.new_from_strings(self._format_names)
         self.fmt.set_selected(0)
         self.fmt.connect("notify::selected", self._on_format)
         self._attach(grid, 0, tr("Формат"), self.fmt)

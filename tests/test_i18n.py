@@ -36,6 +36,44 @@ class TranslationTests(unittest.TestCase):
         self.assertIn(i18n.language(), ("ru", "en"))
 
 
+    def test_remaining_ui_strings_are_translated(self):
+        import re
+
+        i18n.configure("en")
+        for source in (
+            "Пресет удалён",
+            "Включить живые обои",
+            "Остановить живые обои",
+            "Декодер: {mode}",
+            "Перетащите видео или картинку в окно — или нажмите «Открыть»",
+            "Обои установлены (GNOME)",
+            "Не удалось установить обои: нет поддерживаемого окружения",
+        ):
+            translated = i18n.tr(source, mode="software")
+            self.assertFalse(re.search("[А-Яа-я]", translated),
+                             f"нет перевода: {source} -> {translated}")
+
+
+class CliLanguageTests(unittest.TestCase):
+    def tearDown(self) -> None:
+        i18n.configure("ru")
+
+    def test_export_configures_language_from_settings(self):
+        from ascii_wall import __main__ as main_mod
+
+        settings = Settings(language="en")
+        with mock.patch.object(main_mod.Settings, "load",
+                               return_value=settings), \
+                mock.patch.object(main_mod.i18n, "configure") as configure, \
+                mock.patch("ascii_wall.export.export_media",
+                           return_value=(True, "ok")), \
+                mock.patch("builtins.print"):
+            code = main_mod.main(
+                ["--export", "/tmp/ascii-wall-test.mp4", "--input", "demo"])
+        self.assertEqual(code, 0)
+        configure.assert_called_once_with("en")
+
+
 class AppSettingsTests(unittest.TestCase):
     def test_new_fields_roundtrip(self):
         s = Settings(language="en", remember_window=False,

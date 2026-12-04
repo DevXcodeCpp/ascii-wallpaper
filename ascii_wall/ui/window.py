@@ -702,7 +702,8 @@ class MainWindow(Gtk.ApplicationWindow):
         detail = st.get("detail") or ""
         tip = ""
         if decode:
-            tip = "Декодер: " + ("VAAPI" if decode == "vaapi" else "программный")
+            mode = "VAAPI" if decode == "vaapi" else tr("программный")
+            tip = tr("Декодер: {mode}", mode=mode)
         if detail:
             tip += ("\n" if tip else "") + detail
         self.fps_label.set_tooltip_text(tip or None)
@@ -764,8 +765,8 @@ class MainWindow(Gtk.ApplicationWindow):
         if self._closing:
             return False
         if self.settings.source_kind == "demo" and not self.settings.source:
-            self.show_toast("Перетащите видео или картинку в окно — "
-                            "или нажмите «Открыть»", 4200)
+            self.show_toast(tr("Перетащите видео или картинку в окно — "
+                               "или нажмите «Открыть»"), 4200)
         return False
 
     # ------------------------------------------------------------------
@@ -842,7 +843,7 @@ class MainWindow(Gtk.ApplicationWindow):
             self.show_toast(tr("Не удалось удалить пресет"))
             return
         self._fill_presets()
-        self.show_toast("Пресет удалён")
+        self.show_toast(tr("Пресет удалён"))
 
     # ------------------------------------------------------------------
     # диалоги
@@ -966,7 +967,7 @@ class MainWindow(Gtk.ApplicationWindow):
             return False
         self._ensure_autostart()
         if self._desk_alive():
-            self.live_btn.set_label("Остановить живые обои")
+            self.live_btn.set_label(tr("Остановить живые обои"))
             self._apply_playing()
             if not self._live_timer:
                 self._live_timer = GLib.timeout_add(1500, self._tick_live)
@@ -1013,7 +1014,7 @@ class MainWindow(Gtk.ApplicationWindow):
         # Обои рисует отдельный процесс, но предпросмотр в окне остаётся
         # живым: иначе он замирает на последнем кадре или остаётся чёрным.
         self._apply_playing()
-        self.live_btn.set_label("Остановить живые обои")
+        self.live_btn.set_label(tr("Остановить живые обои"))
         self._wallpaper_popover.popdown()
         self.show_toast(tr("Живые обои включены: слой под окнами, иконки работают"), 5000)
         if self._live_timer:
@@ -1030,7 +1031,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._desk_proc = None
         live.release()
         self._apply_playing()
-        self.live_btn.set_label("Включить живые обои")
+        self.live_btn.set_label(tr("Включить живые обои"))
         err = ""
         try:
             text = (CACHE_DIR / "desktop-layer.log").read_text(errors="replace")
@@ -1066,7 +1067,7 @@ class MainWindow(Gtk.ApplicationWindow):
             live.release(target)
         if not self._closing:
             self._apply_playing()
-        self.live_btn.set_label("Включить живые обои")
+        self.live_btn.set_label(tr("Включить живые обои"))
         if not quiet:
             self.show_toast(tr("Живые обои выключены"))
 

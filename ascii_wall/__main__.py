@@ -13,6 +13,7 @@ import argparse
 import sys
 from pathlib import Path
 
+from . import i18n
 from .settings import (
     BUILTIN_PRESETS,
     Settings,
@@ -117,6 +118,9 @@ def main(argv: list[str] | None = None) -> int:
 
     config_path = Path(args.config).expanduser() if args.config else None
     settings = Settings.load(config_path) if config_path else Settings.load()
+    # CLI-режимы (--export, --terminal, --desktop) тоже должны говорить на
+    # выбранном языке: от этого зависят подписи в экспортируемом видео.
+    i18n.configure(settings.language)
 
     if args.preset:
         preset = _resolve_preset(args.preset)
