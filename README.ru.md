@@ -273,6 +273,13 @@ tests/            unit-тесты
 packaging/        сборки deb, rpm, Flatpak и AUR
 ```
 
+## Документация для разработчиков
+
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — архитектура, поток данных,
+  устройство модулей, тесты, отладка и рецепты типовых правок.
+- [docs/GITHUB.md](docs/GITHUB.md) — CI, выпуск версий, сборка пакетов и
+  публикация релизов.
+
 ## Тесты
 
 ```bash

@@ -257,6 +257,13 @@ tests/            unit tests
 packaging/        deb, rpm, Flatpak and AUR builds
 ```
 
+## Developer documentation
+
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) — architecture, data flow,
+  module responsibilities, testing, debugging and common edit recipes.
+- [docs/GITHUB.md](docs/GITHUB.md) — CI, release process, package builds
+  and GitHub releases.
+
 ## Tests
 
 ```bash
