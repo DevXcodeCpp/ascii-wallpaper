@@ -13,6 +13,7 @@ import numpy as np
 from gi.repository import Gdk, Gio, GLib, Gtk
 
 from .. import __app_name__, i18n, live, power
+from ..caption import human_time
 from ..export import save_frame
 from ..i18n import tr
 from ..pipeline import Pipeline
@@ -62,13 +63,6 @@ def load_css() -> None:
     Gtk.StyleContext.add_provider_for_display(
         display, provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
     _css_loaded = True
-
-
-def _human(seconds: float) -> str:
-    seconds = max(0.0, float(seconds or 0.0))
-    m, s = divmod(int(seconds), 60)
-    h, m = divmod(m, 60)
-    return f"{h}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
 
 
 def _clear(box: Gtk.Box) -> None:
@@ -719,13 +713,13 @@ class MainWindow(Gtk.ApplicationWindow):
             self._duration = dur
             self.pos_adj.set_upper(max(1.0, dur))
             self.pos_scale.set_sensitive(dur > 0)
-            self.dur_label.set_text(f"/ {_human(dur)}" if dur > 0 else "/ --:--")
+            self.dur_label.set_text(f"/ {human_time(dur)}" if dur > 0 else "/ --:--")
             if dur <= 0:
                 self.pos_adj.set_value(0)
 
         if dur > 0 and time.monotonic() - self._seek_hold > 0.8:
             self.pos_adj.set_value(min(pos, dur))
-        self.time_label.set_text("LIVE" if dur <= 0 and live_kind else _human(pos))
+        self.time_label.set_text("LIVE" if dur <= 0 and live_kind else human_time(pos))
 
         try:
             self.panel.set_grid(int(st.get("cols") or 0),

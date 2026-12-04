@@ -18,7 +18,7 @@ import os
 import signal
 import sys
 
-from gi.repository import Gdk, GdkX11, Gio, GLib, Gtk
+from gi.repository import GdkX11, Gio, GLib, Gtk
 
 from .. import i18n, live, power
 from ..caption import should_show_status
@@ -27,36 +27,12 @@ from ..desktop_backend import DesktopBackend, select_backend
 from ..pipeline import Pipeline
 from ..settings import CONFIG_FILE, Settings
 from .preview import Preview
-from .screen import cap_canvas_to_display
-
-
-def _screen_bbox() -> tuple[int, int, int, int]:
-    """Общий прямоугольник всех мониторов (x, y, w, h)."""
-    display = Gdk.Display.get_default()
-    fallback = (0, 0, 1920, 1080)
-    if display is None:
-        return fallback
-    monitors = display.get_monitors()
-    n = monitors.get_n_items()
-    if not n:
-        return fallback
-    x0 = y0 = 10 ** 6
-    x1 = y1 = -10 ** 6
-    for i in range(n):
-        mon = monitors.get_item(i)
-        geo = mon.get_geometry()
-        x0 = min(x0, geo.x)
-        y0 = min(y0, geo.y)
-        x1 = max(x1, geo.x + geo.width)
-        y1 = max(y1, geo.y + geo.height)
-    if x1 <= x0 or y1 <= y0:
-        return fallback
-    return x0, y0, x1 - x0, y1 - y0
+from .screen import cap_canvas_to_display, screen_bbox
 
 
 def _target_geometry(backend: DesktopBackend) -> tuple[int, int, int, int]:
     """Куда цеплять окно обоев: рабочая область внутри общего экрана."""
-    sx, sy, sw, sh = _screen_bbox()
+    sx, sy, sw, sh = screen_bbox()
     wa = backend.work_area()
     if wa:
         wx, wy, ww, wh = wa

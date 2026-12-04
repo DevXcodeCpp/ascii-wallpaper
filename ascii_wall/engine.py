@@ -58,10 +58,6 @@ def _safe_format(template: str, ctx: dict[str, Any]) -> str:
     return caption.safe_format(template, ctx)
 
 
-def _human_time(seconds: float) -> str:
-    return caption.human_time(seconds)
-
-
 # ---------------------------------------------------------------------------
 # движок
 # ---------------------------------------------------------------------------
