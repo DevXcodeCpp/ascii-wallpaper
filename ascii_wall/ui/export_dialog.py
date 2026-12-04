@@ -139,10 +139,11 @@ class ExportDialog(Gtk.Window):
     def _start(self, _b):
         if self._busy:
             return
-        path = Path(self.path_entry.get_text()).expanduser()
-        if not str(path).strip():
+        text = self.path_entry.get_text().strip()
+        if not text:
             self.info.set_text(tr("Укажите путь к файлу"))
             return
+        path = Path(text).expanduser()
         cfg = self.settings.copy()
         idx = self.canvas.get_selected()
         if idx == 1:

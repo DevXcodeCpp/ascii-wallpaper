@@ -18,19 +18,36 @@ from .sources import DemoSource, ffmpeg_bin, ffprobe_duration
 ProgressFn = Callable[[int, int], None]
 
 
+def _playback_speed(settings: Settings) -> float:
+    """Скорость воспроизведения; 0 или мусор трактуем как 1x."""
+    try:
+        return max(0.05, float(settings.speed or 1.0))
+    except (TypeError, ValueError):
+        return 1.0
+
+
+def _total_frames(duration: float, start: float, end: Optional[float],
+                  fps: int, speed: float) -> int:
+    """Сколько кадров даст отрезок [start, end) с учётом скорости."""
+    end_at = min(duration, end) if end else duration
+    seconds = max(0.0, (end_at - start) / max(0.05, speed))
+    return max(1, int(seconds * fps))
+
+
 # ---------------------------------------------------------------------------
 def _frame_iter(settings: Settings, w: int, h: int, fps: int,
                 start: float, end: Optional[float]) -> Iterator[tuple[float, np.ndarray]]:
     """Кадры источника в нужном размере, без пейсинга (для офлайн-рендера)."""
     kind = settings.source_kind
     src = settings.source
+    speed = _playback_speed(settings)
 
     if kind == "demo" or not src or not os.path.exists(src):
         demo = DemoSource(settings, w, h)
         total = (end if end is not None else 12.0) - start
-        n = max(1, int(total * fps))
+        n = max(1, int(total / speed * fps))
         for i in range(n):
-            t = start + i / fps
+            t = start + i / fps * speed
             yield t, demo._make(t)
         return
 
@@ -58,7 +75,8 @@ def _frame_iter(settings: Settings, w: int, h: int, fps: int,
     cmd += ["-i", src]
     if end is not None and end > start:
         cmd += ["-t", f"{end - start:.3f}"]
-    cmd += ["-an", "-vf", f"scale={w}:{h}:flags=lanczos,fps={fps}",
+    cmd += ["-an", "-vf",
+            f"setpts=PTS/{speed:.6f},scale={w}:{h}:flags=lanczos,fps={fps}",
             "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1"]
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
     fb = w * h * 3
@@ -69,7 +87,7 @@ def _frame_iter(settings: Settings, w: int, h: int, fps: int,
             data = proc.stdout.read(fb)
             if not data or len(data) < fb:
                 break
-            yield start + i / fps, np.frombuffer(data, np.uint8).reshape(h, w, 3).copy()
+            yield start + i / fps * speed, np.frombuffer(data, np.uint8).reshape(h, w, 3).copy()
             i += 1
     finally:
         if proc.poll() is None:
@@ -122,7 +140,11 @@ def export_media(settings: Settings, out_path: str | Path,
     if settings.source and settings.source_kind != "demo":
         dur = ffprobe_duration(settings.source)
         if dur > 0:
-            total = max(1, int((min(dur, end) if end else dur - start) * fps))
+            speed = 1.0 if settings.source_kind == "image" else _playback_speed(settings)
+            total = _total_frames(dur, start, end, fps, speed)
+    elif settings.source_kind == "demo":
+        demo_len = (end if end is not None else 12.0) - start
+        total = max(1, int(demo_len / _playback_speed(settings) * fps))
 
     png_dir: Path | None = None
     if suffix == ".png":

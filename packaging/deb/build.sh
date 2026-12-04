@@ -34,7 +34,7 @@ Priority: optional
 Architecture: all
 Maintainer: DevXcodeCpp <devxcodecpp@users.noreply.github.com>
 Homepage: https://github.com/DevXcodeCpp/ascii-wallpaper
-Depends: python3 (>= 3.10), python3-numpy, python3-pil, python3-gi, gir1.2-gtk-4.0, ffmpeg
+Depends: python3 (>= 3.11), python3-numpy, python3-pil, python3-gi, gir1.2-gtk-4.0, ffmpeg
 Recommends: fonts-dejavu-core
 Description: Live colored ASCII wallpaper for Linux
  Turns video, images, a camera feed or a built-in demo into an animated

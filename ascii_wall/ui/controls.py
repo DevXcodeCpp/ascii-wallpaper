@@ -305,7 +305,7 @@ class SettingsPanel(Gtk.ScrolledWindow):
         dd.set_valign(Gtk.Align.CENTER)
         keys = [o[0] for o in options]
         current = f"{self.settings.canvas_w}x{self.settings.canvas_h}"
-        dd.set_selected(keys.index(current) if current in keys else 2)
+        dd.set_selected(keys.index(current) if current in keys else 0)
 
         def on_canvas(w, _p):
             if self._syncing:

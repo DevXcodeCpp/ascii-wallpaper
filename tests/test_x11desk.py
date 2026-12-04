@@ -20,6 +20,22 @@ def _fake_x() -> tuple[mock.MagicMock, dict[str, int]]:
     return x, atoms
 
 
+class X11SessionTests(unittest.TestCase):
+    def test_session_type_and_display(self):
+        with mock.patch.dict(x11desk.os.environ,
+                             {"XDG_SESSION_TYPE": "x11"}, clear=True):
+            self.assertTrue(x11desk._session_allows_x11())
+        with mock.patch.dict(x11desk.os.environ,
+                             {"XDG_SESSION_TYPE": "wayland",
+                              "DISPLAY": ":0"}, clear=True):
+            self.assertFalse(x11desk._session_allows_x11())
+        with mock.patch.dict(x11desk.os.environ,
+                             {"DISPLAY": ":0"}, clear=True):
+            self.assertTrue(x11desk._session_allows_x11())
+        with mock.patch.dict(x11desk.os.environ, {}, clear=True):
+            self.assertFalse(x11desk._session_allows_x11())
+
+
 class X11PropertyTypeTests(unittest.TestCase):
     def test_set_cardinal_uses_xa_cardinal(self):
         x, _atoms = _fake_x()

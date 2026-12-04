@@ -157,9 +157,24 @@ class _X11:
 _x: _X11 | None = None
 
 
+def _session_allows_x11() -> bool:
+    """Можно ли пытаться открыть X-дисплей в текущей сессии.
+
+    XDG_SESSION_TYPE иногда не выставлен (ручной запуск, старые дистрибутивы),
+    но при рабочем DISPLAY X11-слой всё равно доступен. Wayland блокируем
+    явно: там нужен другой backend.
+    """
+    session = os.environ.get("XDG_SESSION_TYPE", "").lower()
+    if session == "wayland":
+        return False
+    if session == "x11":
+        return True
+    return bool(os.environ.get("DISPLAY"))
+
+
 def _get() -> _X11 | None:
     global _x
-    if os.environ.get("XDG_SESSION_TYPE", "").lower() != "x11":
+    if not _session_allows_x11():
         return None
     if _x is None:
         try:

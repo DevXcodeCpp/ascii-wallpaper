@@ -39,7 +39,7 @@ a demo into an animated character canvas right on your desktop.
 ## Requirements
 
 - Linux with X11 (tested on GNOME 48 / Mutter / DING).
-- Python 3.10+.
+- Python 3.11+.
 - GTK 4 and PyGObject — system packages, not installed via pip.
 - `ffmpeg` and `ffprobe` in `PATH`.
 - Python dependencies: `numpy`, `Pillow`.

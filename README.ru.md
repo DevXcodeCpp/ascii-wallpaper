@@ -57,7 +57,7 @@
 ## Требования
 
 - Linux с X11 (проверено на GNOME 48 / Mutter / DING).
-- Python 3.10+.
+- Python 3.11+.
 - GTK 4 и PyGObject — системные пакеты, не через pip.
 - `ffmpeg` и `ffprobe` в `PATH`.
 - Python-зависимости: `numpy`, `Pillow`.

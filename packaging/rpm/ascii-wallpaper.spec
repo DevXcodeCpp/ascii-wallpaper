@@ -11,7 +11,7 @@ URL:            https://github.com/DevXcodeCpp/ascii-wallpaper
 Source0:        %{url}/archive/refs/tags/v%{version}.tar.gz#/ascii-wallpaper-%{version}.tar.gz
 BuildArch:      noarch
 
-Requires:       python3 >= 3.10
+Requires:       python3 >= 3.11
 Requires:       python3-numpy
 Requires:       python3-pillow
 Requires:       python3-gobject

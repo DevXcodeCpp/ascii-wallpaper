@@ -21,6 +21,34 @@ class AtomicConfigTests(unittest.TestCase):
             self.assertEqual(list(path.parent.glob(".*.tmp")), [])
             self.assertEqual(Settings.load(path).title, "Проверка")
 
+    def test_two_concurrent_writers_do_not_share_tmp_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "config.json"
+            errors: list[str] = []
+            start = threading.Barrier(2)
+
+            def writer(tag: str) -> None:
+                s = Settings(title=tag)
+                try:
+                    start.wait(timeout=5)
+                    for i in range(100):
+                        s.brightness = 0.8 + i / 1000
+                        s.save(path)
+                except Exception as exc:  # pragma: no cover - диагностика
+                    errors.append(repr(exc))
+
+            workers = [threading.Thread(target=writer, args=(tag,))
+                       for tag in ("a", "b")]
+            for w in workers:
+                w.start()
+            for w in workers:
+                w.join(timeout=10)
+            self.assertEqual(errors, [])
+            self.assertEqual(list(path.parent.glob(".*.tmp")), [])
+            loaded = Settings.try_load(path)
+            self.assertIsNotNone(loaded)
+            self.assertIn(loaded.title, ("a", "b"))
+
     def test_try_load_does_not_fall_back_on_broken_json(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "config.json"

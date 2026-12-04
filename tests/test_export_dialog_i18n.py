@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import importlib
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 from ascii_wall import i18n
 
@@ -26,6 +28,16 @@ class ExportFormatLocalizationTests(unittest.TestCase):
         module = importlib.reload(export_dialog)
         self.assertEqual(module.FORMATS[3][0], "PNG-секвенция")
         self.assertEqual(i18n.tr(module.FORMATS[3][0]), "PNG sequence")
+
+    def test_blank_path_is_rejected_before_export(self):
+        module = importlib.reload(export_dialog)
+        fake = SimpleNamespace(
+            _busy=False,
+            path_entry=mock.Mock(get_text=mock.Mock(return_value="   ")),
+            info=mock.Mock(),
+        )
+        module.ExportDialog._start(fake, None)
+        fake.info.set_text.assert_called_once()
 
 
 if __name__ == "__main__":

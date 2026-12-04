@@ -716,13 +716,14 @@ class DemoSource(FrameSource):
 
     def _run(self) -> None:
         interval = 1.0 / max(1, self.s.fps)
+        speed = max(0.05, float(self.s.speed or 1.0))
         while not self._stop.is_set():
             with self._cond:
                 while self._paused and not self._stop.is_set():
                     self._cond.wait(0.2)
                 if self._stop.is_set():
                     break
-            t = time.monotonic() - self._t0
+            t = (time.monotonic() - self._t0) * speed
             frame = self._make(t)
             with self._cond:
                 self._frame = frame

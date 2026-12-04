@@ -7,7 +7,7 @@ name = "ascii-wallpaper"
 version = "1.1.1"
 description = "Живые цветные ASCII-обои для Linux: видео, камера, картинка и демо"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = {text = "MIT"}
 authors = [{name = "DevXcodeCpp"}]
 dependencies = [
