@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -52,6 +53,11 @@ class LiveProcessTests(unittest.TestCase):
             [sys.executable, "-c", "import time; time.sleep(30)",
              "ascii-wall", "--desktop-proto"])
         try:
+            deadline = time.monotonic() + 2.0
+            while time.monotonic() < deadline:
+                if live._looks_like_wallpaper(proc.pid):
+                    break
+                time.sleep(0.02)
             self.assertTrue(live._looks_like_wallpaper(proc.pid))
         finally:
             proc.terminate()
