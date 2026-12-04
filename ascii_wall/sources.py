@@ -233,10 +233,30 @@ class VideoSource(FrameSource):
         self._cam_mjpeg = settings.source_kind == "camera"
         self._fail_streak = 0
         self._decode = "vaapi" if self._hw else "software"
+        self._restart_requested = threading.Event()
 
     @property
     def decode_mode(self) -> str:
         return self._decode
+
+    def seek(self, seconds: float) -> None:
+        """Перемотать видео: перезапустить ffmpeg с новой позиции.
+
+        Базовый ``FrameSource.seek`` только меняет счётчик, а уже запущенный
+        ffmpeg продолжает отдавать кадры со старого места. Для видео нужно
+        прервать текущий процесс, чтобы цикл ``_run`` открыл новый на нужной
+        секунде.
+        """
+        super().seek(seconds)
+        self._frames = 0
+        self._fail_streak = 0
+        if self.is_live:
+            return
+        if self._thread and self._thread.is_alive():
+            self._restart_requested.set()
+            # Закрываем пайп и завершаем процесс: read()/select() в _run
+            # разблокируются, а следующий проход начнёт новую позицию.
+            self._kill()
 
     @property
     def detail(self) -> str:
@@ -289,6 +309,9 @@ class VideoSource(FrameSource):
         frame_bytes = self.width * self.height * 3
         interval = 1.0 / max(0.1, self.s.fps * max(0.05, self.s.speed))
         while not self._stop.is_set():
+            # seek() мог прийти до старта потока: позиция уже обновлена,
+            # достаточно снять флаг, чтобы не перезапускать процесс зря.
+            self._restart_requested.clear()
             cmd = _video_cmd(self.s, self.width, self.height, self._position,
                              hw=self._hw, camera_mjpeg=self._cam_mjpeg)
             try:
@@ -362,6 +385,14 @@ class VideoSource(FrameSource):
 
             if self._stop.is_set():
                 break
+            if self._restart_requested.is_set():
+                # Пользователь перемотал видео: eof здесь ожидаемый, а не
+                # повод уходить на программный декодер или перезапускать
+                # поток с начала.
+                self._restart_requested.clear()
+                self._frames = 0
+                self.error = ""
+                continue
             if eof:
                 if _should_switch_to_software(self._hw, self.is_live,
                                               self.s.loop, produced, stalled):

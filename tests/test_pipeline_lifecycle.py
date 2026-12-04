@@ -236,6 +236,32 @@ class VideoProcessLifecycleTests(unittest.TestCase):
         self.assertEqual(ffmpeg_children(), [],
                          "после close() остались живые ffmpeg")
 
+    def test_seek_restarts_ffmpeg_at_new_position(self):
+        pipe = Pipeline(self._settings())
+        try:
+            wait_frame(pipe, timeout=10.0)
+            before = set(ffmpeg_children())
+            self.assertTrue(before, "ffmpeg не запустился")
+            pipe.seek(0.6)
+            deadline = time.monotonic() + 5.0
+            fresh: set[int] = set()
+            while time.monotonic() < deadline:
+                fresh = set(ffmpeg_children()) - before
+                if fresh:
+                    break
+                time.sleep(0.05)
+            self.assertTrue(fresh, "seek() не перезапустил ffmpeg")
+            source = pipe.source
+            self.assertIsNotNone(source)
+            deadline = time.monotonic() + 5.0
+            while time.monotonic() < deadline and source._frames == 0:
+                time.sleep(0.02)
+            self.assertGreater(source._frames, 0, "после seek нет новых кадров")
+            self.assertGreater(pipe.position, 0.45,
+                               "позиция не перескочила к цели")
+        finally:
+            pipe.close()
+
     def test_rapid_reconfigure_leaves_no_ffmpeg(self):
         pipe = Pipeline(self._settings())
         try:
