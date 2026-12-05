@@ -296,6 +296,46 @@ _EN: dict[str, str] = {
     "Последняя ошибка источника": "Last source error",
     "Версия приложения": "Application version",
     "Текущий язык интерфейса": "Current UI language",
+    # ---- кэш кадров ----------------------------------------------------
+    "Библиотека": "Library",
+    "Сохранённые кэшированные обои": "Saved cached wallpapers",
+    "СОХРАНЁННЫЕ ОБОИ": "SAVED WALLPAPERS",
+    "Пока пусто: добавьте текущие обои":
+        "Empty for now: add the current wallpaper",
+    "Добавить текущие обои…": "Add current wallpaper…",
+    "Загрузить сохранённые обои": "Load saved wallpaper",
+    "Удалить из библиотеки": "Remove from library",
+    "Название обоев": "Wallpaper name",
+    "Кэш видео": "Video cache",
+    "Играть готовые кадры": "Play cached frames",
+    "Один раз рендерит видео в ASCII и затем читает кадры с диска без ffmpeg и движка.":
+        "Renders the video to ASCII once, then reads frames from disk without "
+        "ffmpeg or the engine.",
+    "Качество кэша": "Cache quality",
+    "Лимит кэша, МБ": "Cache limit, MB",
+    "Разрешение готовых кадров. Меньше — легче CPU и меньше места, но картинка мягче.":
+        "Resolution of cached frames. Lower means less CPU and disk, but a "
+        "softer picture.",
+    "Старые кэши удаляются после превышения лимита. Обои из библиотеки не удаляются.":
+        "Old caches are deleted after the limit is exceeded. Library "
+        "wallpapers are never deleted.",
+    "Кэш ещё готовится: {p}%": "Cache is still being built: {p}%",
+    "Библиотека доступна для видео с готовым кэшем":
+        "The library is available for videos with a finished cache",
+    "Не удалось удалить запись": "Could not remove the entry",
+    "Запись удалена из библиотеки": "Entry removed from the library",
+    "Обои «{name}» добавлены в библиотеку":
+        "Wallpaper “{name}” added to the library",
+    "Обои «{name}» загружены": "Wallpaper “{name}” loaded",
+    "В записи нет настроек": "The entry contains no settings",
+    "Файл источника не найден: {p}": "Source file not found: {p}",
+    "Кэш {p}%": "Cache {p}%",
+    "Готово {done} из {total} кадров": "{done} of {total} frames ready",
+    "КЭШ": "CACHE",
+    "кэш кадров": "frame cache",
+    "Готовые кадры с диска": "Cached frames from disk",
+    "Кэш: ошибка": "Cache: error",
+    "Кэш: {err}": "Cache: {err}",
 }
 
 

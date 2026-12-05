@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 from gi.repository import Gdk, Gio, GLib, Gtk
 
-from .. import __app_name__, i18n, live, power
+from .. import __app_name__, cache, i18n, live, power
 from ..caption import human_time
 from ..export import save_frame
 from ..i18n import tr
@@ -46,7 +46,7 @@ CANVASES = [
 VIDEO_EXT = (".mp4", ".mkv", ".webm", ".mov", ".avi", ".m4v", ".mpg", ".mpeg")
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif", ".tiff")
 STRUCTURAL = {"canvas", "font", "font_size", "charset", "custom_charset", "bold"}
-SOURCE_REBUILD = {"fps", "loop", "speed"}
+SOURCE_REBUILD = {"fps", "loop", "speed", "use_cache", "cache_scale"}
 
 _css_loaded = False
 
@@ -101,6 +101,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._seek_hold = 0.0
         self._duration = -1.0
         self._last_error = ""
+        self._last_cache_error = ""
         self._power_at = 0.0
         self._prev_wallpaper = save_current_wallpaper()
         self._desk_proc: subprocess.Popen | None = None
@@ -120,6 +121,11 @@ class MainWindow(Gtk.ApplicationWindow):
         self.presets_btn = _menu_button(tr("Пресеты"))
         self.presets_btn.set_popover(self._build_presets())
         self.header.pack_start(self.presets_btn)
+
+        self.library_btn = _menu_button(tr("Библиотека"))
+        self.library_btn.set_tooltip_text(tr("Сохранённые кэшированные обои"))
+        self.library_btn.set_popover(self._build_library_menu())
+        self.header.pack_start(self.library_btn)
 
         self.panel_btn = Gtk.ToggleButton(icon_name="sidebar-show-symbolic")
         self.panel_btn.set_active(True)
@@ -263,6 +269,11 @@ class MainWindow(Gtk.ApplicationWindow):
         self.fps_label.set_size_request(58, -1)
         self.fps_label.set_xalign(1.0)
         bar.append(self.fps_label)
+
+        self.cache_label = Gtk.Label(label="")
+        self.cache_label.add_css_class("value")
+        self.cache_label.set_visible(False)
+        bar.append(self.cache_label)
         return bar
 
     # ------------------------------------------------------------------
@@ -327,6 +338,109 @@ class MainWindow(Gtk.ApplicationWindow):
         save.set_halign(Gtk.Align.FILL)
         save.connect("clicked", lambda _b: self._save_preset_dialog())
         box.append(save)
+
+    def _build_library_menu(self) -> Gtk.Popover:
+        pop = Gtk.Popover()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        box.set_margin_top(10)
+        box.set_margin_bottom(10)
+        box.set_margin_start(10)
+        box.set_margin_end(10)
+        box.set_size_request(320, -1)
+        pop.set_child(box)
+        self._library_popover = pop
+        self._library_box = box
+        self._fill_library()
+        pop.connect("map", lambda _p: self._fill_library())
+        return pop
+
+    def _fill_library(self) -> None:
+        box = self._library_box
+        _clear(box)
+        head = Gtk.Label(label=tr("СОХРАНЁННЫЕ ОБОИ"), xalign=0)
+        head.add_css_class("panel-title")
+        box.append(head)
+
+        entries = sorted(cache.load_library().values(),
+                         key=lambda e: float(e.get("created_at") or 0),
+                         reverse=True)
+        if not entries:
+            hint = Gtk.Label(label=tr("Пока пусто: добавьте текущие обои"), xalign=0)
+            hint.add_css_class("hint")
+            hint.set_wrap(True)
+            box.append(hint)
+        for entry in entries:
+            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
+            btn = Gtk.Button(label=str(entry.get("name") or "ASCII"))
+            btn.set_hexpand(True)
+            btn.set_halign(Gtk.Align.FILL)
+            btn.add_css_class("flat")
+            btn.set_tooltip_text(tr("Загрузить сохранённые обои"))
+            btn.connect("clicked", lambda _b, e=entry: self._load_library_entry(e))
+            dele = Gtk.Button(icon_name="user-trash-symbolic")
+            dele.add_css_class("flat")
+            dele.set_tooltip_text(tr("Удалить из библиотеки"))
+            dele.connect("clicked", lambda _b, e=entry: self._delete_library_entry(e))
+            row.append(btn)
+            row.append(dele)
+            box.append(row)
+
+        box.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
+        add = Gtk.Button(label=tr("Добавить текущие обои…"))
+        add.set_halign(Gtk.Align.FILL)
+        add.add_css_class("flat")
+        add.connect("clicked", lambda _b: self._add_to_library())
+        box.append(add)
+
+    def _add_to_library(self) -> None:
+        loaded = cache.load_cache(self.settings)
+        if loaded is None:
+            st = self.pipeline.status()
+            if st.get("cache_state") == "building":
+                self.show_toast(tr("Кэш ещё готовится: {p}%",
+                                   p=st.get("cache_percent", 0)))
+            else:
+                self.show_toast(tr("Библиотека доступна для видео с готовым кэшем"))
+            return
+        path, meta = loaded
+        default = Path(self.settings.source).stem if self.settings.source else "ASCII"
+        self._prompt(tr("Название обоев"), default,
+                     lambda name: self._add_to_library_named(name, meta))
+
+    def _add_to_library_named(self, name: str, meta: dict) -> None:
+        if not name.strip():
+            return
+        try:
+            cache.add_to_library(name, self.settings, meta)
+        except Exception as exc:
+            self.show_toast(tr("Не удалось сохранить: {exc}", exc=exc))
+            return
+        self._fill_library()
+        self._library_popover.popdown()
+        self.show_toast(tr("Обои «{name}» добавлены в библиотеку", name=name))
+
+    def _load_library_entry(self, entry: dict) -> None:
+        data = entry.get("library")
+        if not isinstance(data, dict):
+            self.show_toast(tr("В записи нет настроек"))
+            return
+        if entry.get("source_kind") == "video":
+            src = str(entry.get("source") or data.get("source") or "")
+            if src and not os.path.isfile(src):
+                self.show_toast(tr("Файл источника не найден: {p}", p=src))
+                return
+        fresh = Settings.from_dict(data)
+        self._copy_into(fresh)
+        self._library_popover.popdown()
+        self.show_toast(tr("Обои «{name}» загружены", name=entry.get("name", "ASCII")))
+
+    def _delete_library_entry(self, entry: dict) -> None:
+        entry_id = str(entry.get("id") or "")
+        if not entry_id or not cache.remove_from_library(entry_id):
+            self.show_toast(tr("Не удалось удалить запись"))
+            return
+        self._fill_library()
+        self.show_toast(tr("Запись удалена из библиотеки"))
 
     def _build_wallpaper_menu(self) -> Gtk.Popover:
         pop = Gtk.Popover()
@@ -523,6 +637,12 @@ class MainWindow(Gtk.ApplicationWindow):
         # Любое изменение должно попасть в config.json: по нему работают
         # живые обои и восстанавливается состояние после перезапуска.
         self._schedule_autosave()
+        if field == "cache_limit_mb":
+            try:
+                cache.enforce_limit(self.settings.cache_limit_mb)
+            except Exception:
+                pass
+            return
         if field in STRUCTURAL or field in SOURCE_REBUILD:
             self._schedule_reconfigure()
             return
@@ -695,12 +815,39 @@ class MainWindow(Gtk.ApplicationWindow):
         decode = st.get("decode") or ""
         detail = st.get("detail") or ""
         tip = ""
-        if decode:
+        if decode == "cache":
+            tip = tr("Декодер: {mode}", mode=tr("кэш кадров"))
+        elif decode:
             mode = "VAAPI" if decode == "vaapi" else tr("программный")
             tip = tr("Декодер: {mode}", mode=mode)
         if detail:
             tip += ("\n" if tip else "") + detail
         self.fps_label.set_tooltip_text(tip or None)
+
+        cstate = st.get("cache_state") or ""
+        if cstate == "building":
+            pct = int(st.get("cache_percent") or 0)
+            self.cache_label.set_text(tr("Кэш {p}%", p=pct))
+            self.cache_label.set_tooltip_text(
+                tr("Готово {done} из {total} кадров",
+                   done=st.get("cache_done", 0), total=st.get("cache_total", 0)))
+            self.cache_label.set_visible(True)
+        elif cstate == "ready" and st.get("cached"):
+            self.cache_label.set_text(tr("КЭШ"))
+            self.cache_label.set_tooltip_text(detail or tr("Готовые кадры с диска"))
+            self.cache_label.set_visible(True)
+        elif cstate == "error":
+            self.cache_label.set_text(tr("Кэш: ошибка"))
+            self.cache_label.set_tooltip_text(st.get("cache_error") or "")
+            self.cache_label.set_visible(True)
+            err = st.get("cache_error") or ""
+            if err and err != self._last_cache_error:
+                self._last_cache_error = err
+                self.show_toast(tr("Кэш: {err}", err=err), 6000)
+        else:
+            self.cache_label.set_visible(False)
+            if cstate != "error":
+                self._last_cache_error = ""
 
         live_kind = self.settings.source_kind in ("demo", "camera")
         self.live_label.set_visible(live_kind)

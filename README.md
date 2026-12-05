@@ -33,6 +33,8 @@ a demo into an animated character canvas right on your desktop.
 - **Application settings:** language, autostart, battery mode, pause when covered, and dependency check live in a separate window (gear icon in the header or `Ctrl+,`).
 - **Presets:** "Winter Night", "Green Terminal", "Neon", "Matrix", "Newspaper", "Dots", "No Effects". Custom presets can be saved.
 - **Export:** a video segment to ".mp4", ".webm", ".gif", or a PNG sequence; save individual frames.
+- **Frame cache:** a video is rendered to ASCII once and then played from disk without running ffmpeg or the engine again. Changing settings rebuilds the cache; old versions are removed under a size limit.
+- **Wallpaper library:** save a cached version under a name and restore it later from the "Library" menu.
 - **Resource efficiency:** VAAPI hardware decoding with software fallback, "-filter_threads 1", frame rate limiting, and rendering stops when the wallpaper is covered by a window.
 - **Battery mode:** when running on battery, the canvas is automatically reduced to 1280×720, the frame rate is limited to 12 fps, and expensive effects (sparks, bloom, grain) are disabled. No restrictions apply when plugged in. User settings are not modified — once power is restored, everything returns to full quality.
 
