@@ -345,12 +345,22 @@ class MainWindow(Gtk.ApplicationWindow):
 
         window = getattr(self, "_library_window", None)
         if window is not None:
-            window.present()
-            window.refresh()
-            return
+            try:
+                if window.get_visible() and not window._closing:
+                    window.present()
+                    window.refresh()
+                    return
+            except Exception:
+                pass
+            # Закрытое окно нельзя показывать повторно: GTK мог его
+            # уничтожить. Убираем старое и создаём свежее.
+            try:
+                window.destroy()
+            except Exception:
+                pass
+            self._library_window = None
         window = LibraryWindow(self)
         self._library_window = window
-        window.connect("destroy", lambda _w: setattr(self, "_library_window", None))
         window.present()
 
     def _add_to_library(self, done=None, parent=None) -> None:

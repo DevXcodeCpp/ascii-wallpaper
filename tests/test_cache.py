@@ -9,6 +9,7 @@ from pathlib import Path
 from unittest import mock
 
 import numpy as np
+from PIL import Image
 
 from ascii_wall import cache
 from ascii_wall.pipeline import Pipeline
@@ -229,6 +230,32 @@ class LibraryAndLimitTests(unittest.TestCase):
             renamed = cache.rename_library_entry(entry["id"], "Новое имя",
                                                  base=base)
             self.assertEqual(renamed["name"], "Новое имя")
+
+    def test_preview_shows_first_seconds_at_normal_speed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "cache"
+            video = Path(tmp) / "clip.mp4"
+            video.write_bytes(b"fake video")
+            s = make_settings(video)
+            with mock.patch.object(cache, "ffprobe_duration", return_value=6.0), \
+                    mock.patch.object(cache, "_iter_video_frames", fake_frames(60)):
+                path, meta = cache.build_cache(s, base=base)
+            cache.ensure_preview(meta["key"], meta, base=base)
+
+            total = 0
+            frames = 0
+            with Image.open(path / cache.PREVIEW_GIF) as gif:
+                try:
+                    while True:
+                        total += int(gif.info.get("duration") or 0)
+                        frames += 1
+                        gif.seek(gif.tell() + 1)
+                except EOFError:
+                    pass
+            # Первые 3 секунды при 10 fps. PIL может склеить одинаковые
+            # кадры, поэтому проверяем суммарную длительность, а не число.
+            self.assertLessEqual(frames, 30)
+            self.assertEqual(total, 3000)
 
 
 if __name__ == "__main__":

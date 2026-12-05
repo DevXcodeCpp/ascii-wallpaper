@@ -44,8 +44,13 @@ FRAMES_NAME = "frames.bin"
 LIBRARY_NAME = "library.json"
 PREVIEW_NAME = "preview.jpg"
 PREVIEW_GIF = "preview.gif"
+PREVIEW_MARKER = "preview.version"
+PREVIEW_VERSION = "2"
 PREVIEW_W = 320
 PREVIEW_H = 180
+# Показываем только начало ролика: несколько секунд в обычной скорости.
+PREVIEW_SECONDS = 3.0
+PREVIEW_MAX_FPS = 12
 
 #: FPS и скорость уже учтены в количестве кадров, поэтому входят в ключ.
 #: Цвета/эффекты/подпись меняют пиксели — тоже входят.
@@ -256,7 +261,12 @@ def ensure_preview(key: str, meta: dict | None,
     path = frames_root(base) / key
     jpg = path / PREVIEW_NAME
     gif = path / PREVIEW_GIF
-    if jpg.is_file() and gif.is_file():
+    marker = path / PREVIEW_MARKER
+    try:
+        current = marker.read_text(encoding="utf-8").strip()
+    except OSError:
+        current = ""
+    if (current == PREVIEW_VERSION and jpg.is_file() and gif.is_file()):
         return {"preview": PREVIEW_NAME, "animated": PREVIEW_GIF}
     if not meta:
         meta = read_meta(path)
@@ -267,16 +277,16 @@ def ensure_preview(key: str, meta: dict | None,
         width = int(meta["width"])
         height = int(meta["height"])
         frame_bytes = int(meta["frame_bytes"])
+        fps = max(1, int(meta.get("fps") or 15))
         if count <= 0 or width <= 0 or height <= 0:
             return {}
-        # Для плитки достаточно нескольких кадров; полное видео в GIF не
-        # тянем, иначе библиотека быстро разрастётся.
-        sample_n = max(1, min(12, count))
-        if sample_n == 1:
-            indexes = [0]
-        else:
-            indexes = sorted({round(i * (count - 1) / (sample_n - 1))
-                              for i in range(sample_n)})
+        # Первые несколько секунд при исходном FPS. Если видео очень
+        # частое, прореживаем кадры, но увеличиваем их длительность —
+        # скорость остаётся обычной, 1x.
+        span = min(count, max(1, int(round(PREVIEW_SECONDS * fps))))
+        step = max(1, -(-fps // PREVIEW_MAX_FPS))
+        indexes = list(range(0, span, step)) or [0]
+        duration_ms = max(20, int(round(1000.0 * step / fps)))
         middle = indexes[len(indexes) // 2]
         frames: dict[int, Image.Image] = {}
         with open(path / FRAMES_NAME, "rb") as fh:
@@ -298,14 +308,15 @@ def ensure_preview(key: str, meta: dict | None,
             first = animated[0]
             rest = animated[1:]
             _save_image_atomic(first, gif, format="GIF", save_all=True,
-                               append_images=rest, duration=120, loop=0,
-                               optimize=True)
-        result = {}
-        if jpg.is_file():
-            result["preview"] = PREVIEW_NAME
-        if gif.is_file():
-            result["animated"] = PREVIEW_GIF
-        return result
+                               append_images=rest, duration=duration_ms,
+                               loop=0, optimize=True)
+        if not jpg.is_file() or not gif.is_file():
+            return {}
+        try:
+            marker.write_text(PREVIEW_VERSION, encoding="utf-8")
+        except OSError:
+            pass
+        return {"preview": PREVIEW_NAME, "animated": PREVIEW_GIF}
     except Exception:
         return {}
 
