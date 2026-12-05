@@ -9,7 +9,8 @@ from typing import Optional
 
 import numpy as np
 
-from . import charsets, power
+from . import cache, charsets, power
+from .cache import CacheCancelled, CacheSource
 from .engine import AsciiEngine
 from .glyphs import GlyphAtlas
 from .settings import Settings
@@ -57,7 +58,22 @@ class Pipeline:
         self._sig: tuple | None = None
         self._src_sig: tuple | None = None
 
+        # ---- предварительный рендер в кэш ---------------------------
+        self._cache_thread: Optional[threading.Thread] = None
+        self._cache_cancel = threading.Event()
+        self._cache_lock = threading.Lock()
+        self._cache_state = ""          # "" | building | ready | error
+        self._cache_done = 0
+        self._cache_total = 0
+        self._cache_error = ""
+        self._cache_cache_key = ""
+        self._cache_ready_key = ""
+
         self.configure(settings, force=True)
+        try:
+            cache.enforce_limit(settings.cache_limit_mb)
+        except Exception:
+            pass
         self._thread = threading.Thread(target=self._loop, name="ascii-render", daemon=True)
         self._thread.start()
 
@@ -90,7 +106,7 @@ class Pipeline:
     def _source_signature(self, s: Settings) -> tuple:
         return (s.source, s.source_kind, s.loop, s.speed, s.fps,
                 s.canvas_w, s.canvas_h, s.font_family, s.font_size, s.bold,
-                s.charset, s.custom_charset)
+                s.charset, s.custom_charset, s.use_cache, s.cache_scale)
 
     def configure(self, settings: Settings, force: bool = False) -> None:
         """Применить настройки. Пересобирает то, что действительно изменилось."""
@@ -143,21 +159,132 @@ class Pipeline:
         if self.engine is None:
             return
         try:
-            # Источник нужен только для анализа сетки: гнать кадры 1920×1080,
-            # чтобы потом сжать их в 137×38, бессмысленно. Четырёх пикселей
-            # на ячейку хватает с запасом даже для крупной сетки.
-            aw = min(self.engine.out_w,
-                     max(480, self.engine.cols * 4))
-            aw = max(2, (aw // 2) * 2)
-            ah = max(2, int(round(aw * self.engine.out_h /
-                                  max(1, self.engine.out_w))))
-            src = make_source(self.settings, aw, ah)
+            use_cache = bool(self.settings.use_cache)
+            key = cache.cache_key(self.settings) if use_cache else None
+            loaded = cache.load_cache(self.settings) if key else None
+            if loaded is not None:
+                self._cancel_cache_build()
+                path, meta = loaded
+                src = CacheSource(self.settings, meta, path)
+                self._cache_ready_key = str(meta.get("key") or key or "")
+                self._cache_state = "ready"
+                self._cache_error = ""
+                self._cache_done = int(meta.get("frame_count") or 0)
+                self._cache_total = self._cache_done
+            else:
+                # Источник нужен только для анализа сетки: гнать кадры
+                # 1920×1080, чтобы потом сжать их в 137×38, бессмысленно.
+                # Четырёх пикселей на ячейку хватает с запасом.
+                aw = min(self.engine.out_w,
+                         max(480, self.engine.cols * 4))
+                aw = max(2, (aw // 2) * 2)
+                ah = max(2, int(round(aw * self.engine.out_h /
+                                      max(1, self.engine.out_w))))
+                src = make_source(self.settings, aw, ah)
+                self._cache_ready_key = ""
+                if key:
+                    self._start_cache_build(key)
+                else:
+                    self._cancel_cache_build()
+                    self._cache_state = ""
+                    self._cache_done = 0
+                    self._cache_total = 0
             if pos is not None and pos > 0.01:
                 src.seek(pos)
             src.start()
             self.source = src
         except Exception as exc:
             self.error = f"Источник недоступен: {exc}"
+
+    # ------------------------------------------------------------------
+    # кэш предварительного рендера
+    # ------------------------------------------------------------------
+    def _cancel_cache_build(self) -> None:
+        if self._cache_thread is not None and self._cache_thread.is_alive():
+            self._cache_cancel.set()
+
+    def _start_cache_build(self, key: str) -> None:
+        """Запустить фоновый рендер всего видео в кэш (один на ключ)."""
+        if (self._cache_thread is not None and self._cache_thread.is_alive()
+                and self._cache_cache_key == key
+                and self._cache_state == "building"):
+            return
+        self._cache_cancel.set()
+        cancel = threading.Event()
+        self._cache_cancel = cancel
+        self._cache_cache_key = key
+        settings = self.settings.copy()
+        self._cache_state = "building"
+        self._cache_done = 0
+        self._cache_total = 0
+        self._cache_error = ""
+
+        def progress(done: int, total: int) -> None:
+            if cancel.is_set():
+                return
+            with self._cache_lock:
+                self._cache_done = int(done)
+                self._cache_total = int(total)
+
+        def worker() -> None:
+            try:
+                path, meta = cache.build_cache(
+                    settings, progress=progress, cancel=cancel)
+            except CacheCancelled:
+                return
+            except Exception as exc:
+                if cancel.is_set():
+                    return
+                with self._cache_lock:
+                    self._cache_state = "error"
+                    self._cache_error = str(exc)
+                return
+            if cancel.is_set():
+                return
+            self._cache_finished(settings, key, path, meta)
+
+        self._cache_thread = threading.Thread(
+            target=worker, name="ascii-cache", daemon=True)
+        self._cache_thread.start()
+
+    def _cache_finished(self, build_settings: Settings, key: str,
+                        path, meta: dict) -> None:
+        """Готовый кэш подменить живой источник без перезапуска приложения."""
+        with self._lock:
+            current_key = (cache.cache_key(self.settings)
+                           if self.settings.use_cache else None)
+            if current_key != key or self._cache_cancel.is_set():
+                return
+            old = self.source
+            pos: float | None = None
+            if old is not None:
+                try:
+                    pos = old.position
+                except Exception:
+                    pos = None
+                old.stop()
+            self.source = None
+            self.frame = None
+            self.version = 0
+            self.error = ""
+            try:
+                src = CacheSource(self.settings, meta, path)
+                if pos is not None and pos > 0.01:
+                    src.seek(pos)
+                src.start()
+                self.source = src
+            except Exception as exc:
+                self.error = f"Кэш недоступен: {exc}"
+                return
+            with self._cache_lock:
+                self._cache_state = "ready"
+                self._cache_done = int(meta.get("frame_count") or 0)
+                self._cache_total = self._cache_done
+                self._cache_error = ""
+            self._cache_ready_key = key
+            self._needs_render = True
+            if self.source:
+                self.source.pause(not self.playing)
 
     # ------------------------------------------------------------------
     def restart_source(self) -> None:
@@ -215,6 +342,11 @@ class Pipeline:
 
     def status(self) -> dict:
         with self._lock:
+            with self._cache_lock:
+                cdone, ctotal = self._cache_done, self._cache_total
+                cstate = self._cache_state
+                cerror = self._cache_error
+            pre = bool(getattr(self.source, "pre_rendered", False))
             return {
                 "fps": self.render_fps,
                 "cols": self.engine.cols if self.engine else 0,
@@ -222,8 +354,14 @@ class Pipeline:
                 "position": self.source.position if self.source else 0.0,
                 "duration": self.source.duration if self.source else 0.0,
                 "error": self.error or (self.source.error if self.source else ""),
-                "decode": getattr(self.source, "decode_mode", ""),
+                "decode": "cache" if pre else getattr(self.source, "decode_mode", ""),
                 "detail": getattr(self.source, "detail", ""),
+                "cached": pre,
+                "cache_state": cstate,
+                "cache_done": cdone,
+                "cache_total": ctotal,
+                "cache_percent": int(100 * cdone / ctotal) if ctotal else 0,
+                "cache_error": cerror,
             }
 
     # ------------------------------------------------------------------
@@ -305,8 +443,12 @@ class Pipeline:
                     if source is not self.source or engine is not self.engine:
                         self._needs_render = True
                         continue
-                    out = engine.render(frame, ctx)
-                    self.frame = out.copy()
+                    if getattr(source, "pre_rendered", False):
+                        # Кадр уже прошёл ASCII-рендер при создании кэша.
+                        self.frame = frame
+                    else:
+                        out = engine.render(frame, ctx)
+                        self.frame = out.copy()
                     self.version += 1
                     self.rendered += 1
             except Exception as exc:  # pragma: no cover - защита от падения рендера
@@ -328,19 +470,23 @@ class Pipeline:
             seq, frame = self.source.get(0.5)
             if frame is None:
                 return self.frame
-            self.frame = self.engine.render(frame, {
-                "time": self.source.position,
-                "duration": self.source.duration,
-                "render_fps": self.render_fps,
-                "frame": self.rendered + 1,
-                "decode": getattr(self.source, "decode_mode", ""),
-                "detail": getattr(self.source, "detail", ""),
-                "error": self.error or getattr(self.source, "error", ""),
-            }).copy()
+            if getattr(self.source, "pre_rendered", False):
+                self.frame = frame
+            else:
+                self.frame = self.engine.render(frame, {
+                    "time": self.source.position,
+                    "duration": self.source.duration,
+                    "render_fps": self.render_fps,
+                    "frame": self.rendered + 1,
+                    "decode": getattr(self.source, "decode_mode", ""),
+                    "detail": getattr(self.source, "detail", ""),
+                    "error": self.error or getattr(self.source, "error", ""),
+                }).copy()
             self.version += 1
             return self.frame
 
     def close(self) -> None:
+        self._cache_cancel.set()
         self._stop.set()
         with self._lock:
             if self.source:
@@ -348,5 +494,7 @@ class Pipeline:
                 self.source = None
         if self._thread and self._thread.is_alive():
             self._thread.join(timeout=5.0)
+        if self._cache_thread and self._cache_thread.is_alive():
+            self._cache_thread.join(timeout=3.0)
         if self._thread and self._thread.is_alive():
             self.error = "Поток рендера не завершился"

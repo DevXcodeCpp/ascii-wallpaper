@@ -221,7 +221,7 @@ class VideoProcessLifecycleTests(unittest.TestCase):
 
     def _settings(self) -> Settings:
         return small_settings(source_kind="video", source=str(self.video),
-                              loop=True)
+                              loop=True, use_cache=False)
 
     def test_close_stops_video_ffmpeg(self):
         pipe = Pipeline(self._settings())

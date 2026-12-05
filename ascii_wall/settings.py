@@ -93,11 +93,24 @@ class Settings:
     window_w: int = field(default=1500, compare=False)
     window_h: int = field(default=900, compare=False)
 
+    # ---- кэш предварительного рендера -----------------------------------
+    use_cache: bool = True           # видео играет из готового ASCII-кэша
+    cache_scale: float = 1.0         # 0.25 .. 1.0 от выбранного разрешения
+    cache_limit_mb: int = 4096       # сколько старых кэшей держать на диске
+
     # ---------------------------------------------------------------------
     def __post_init__(self) -> None:
         # Старый конфиг или ручная правка могли дать неизвестный язык.
         if self.language not in ("auto", "ru", "en"):
             self.language = "en"        # по умолчанию интерфейс английский
+        try:
+            self.cache_scale = max(0.25, min(1.0, float(self.cache_scale)))
+        except (TypeError, ValueError):
+            self.cache_scale = 1.0
+        try:
+            self.cache_limit_mb = max(0, int(self.cache_limit_mb))
+        except (TypeError, ValueError):
+            self.cache_limit_mb = 4096
 
     def copy(self) -> "Settings":
         return copy.deepcopy(self)
