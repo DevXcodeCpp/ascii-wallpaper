@@ -1,4 +1,4 @@
-# LANGUAGE
+# Language / Язык
 🇬🇧 **English** | [🇷🇺 Русский](README.ru.md)
 
 # ASCII Wallpaper
