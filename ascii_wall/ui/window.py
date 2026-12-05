@@ -102,6 +102,7 @@ class MainWindow(Gtk.ApplicationWindow):
         self._duration = -1.0
         self._last_error = ""
         self._last_cache_error = ""
+        self._cache_seen_state = ""
         self._power_at = 0.0
         self._prev_wallpaper = save_current_wallpaper()
         self._desk_proc: subprocess.Popen | None = None
@@ -122,9 +123,9 @@ class MainWindow(Gtk.ApplicationWindow):
         self.presets_btn.set_popover(self._build_presets())
         self.header.pack_start(self.presets_btn)
 
-        self.library_btn = _menu_button(tr("Библиотека"))
+        self.library_btn = Gtk.Button(label=tr("Библиотека"))
         self.library_btn.set_tooltip_text(tr("Сохранённые кэшированные обои"))
-        self.library_btn.set_popover(self._build_library_menu())
+        self.library_btn.connect("clicked", lambda _b: self.open_library())
         self.header.pack_start(self.library_btn)
 
         self.panel_btn = Gtk.ToggleButton(icon_name="sidebar-show-symbolic")
@@ -339,60 +340,20 @@ class MainWindow(Gtk.ApplicationWindow):
         save.connect("clicked", lambda _b: self._save_preset_dialog())
         box.append(save)
 
-    def _build_library_menu(self) -> Gtk.Popover:
-        pop = Gtk.Popover()
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
-        box.set_margin_top(10)
-        box.set_margin_bottom(10)
-        box.set_margin_start(10)
-        box.set_margin_end(10)
-        box.set_size_request(320, -1)
-        pop.set_child(box)
-        self._library_popover = pop
-        self._library_box = box
-        self._fill_library()
-        pop.connect("map", lambda _p: self._fill_library())
-        return pop
+    def open_library(self) -> None:
+        from .library import LibraryWindow
 
-    def _fill_library(self) -> None:
-        box = self._library_box
-        _clear(box)
-        head = Gtk.Label(label=tr("СОХРАНЁННЫЕ ОБОИ"), xalign=0)
-        head.add_css_class("panel-title")
-        box.append(head)
+        window = getattr(self, "_library_window", None)
+        if window is not None:
+            window.present()
+            window.refresh()
+            return
+        window = LibraryWindow(self)
+        self._library_window = window
+        window.connect("destroy", lambda _w: setattr(self, "_library_window", None))
+        window.present()
 
-        entries = sorted(cache.load_library().values(),
-                         key=lambda e: float(e.get("created_at") or 0),
-                         reverse=True)
-        if not entries:
-            hint = Gtk.Label(label=tr("Пока пусто: добавьте текущие обои"), xalign=0)
-            hint.add_css_class("hint")
-            hint.set_wrap(True)
-            box.append(hint)
-        for entry in entries:
-            row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=2)
-            btn = Gtk.Button(label=str(entry.get("name") or "ASCII"))
-            btn.set_hexpand(True)
-            btn.set_halign(Gtk.Align.FILL)
-            btn.add_css_class("flat")
-            btn.set_tooltip_text(tr("Загрузить сохранённые обои"))
-            btn.connect("clicked", lambda _b, e=entry: self._load_library_entry(e))
-            dele = Gtk.Button(icon_name="user-trash-symbolic")
-            dele.add_css_class("flat")
-            dele.set_tooltip_text(tr("Удалить из библиотеки"))
-            dele.connect("clicked", lambda _b, e=entry: self._delete_library_entry(e))
-            row.append(btn)
-            row.append(dele)
-            box.append(row)
-
-        box.append(Gtk.Separator(orientation=Gtk.Orientation.HORIZONTAL))
-        add = Gtk.Button(label=tr("Добавить текущие обои…"))
-        add.set_halign(Gtk.Align.FILL)
-        add.add_css_class("flat")
-        add.connect("clicked", lambda _b: self._add_to_library())
-        box.append(add)
-
-    def _add_to_library(self) -> None:
+    def _add_to_library(self, done=None, parent=None) -> None:
         loaded = cache.load_cache(self.settings)
         if loaded is None:
             st = self.pipeline.status()
@@ -402,12 +363,13 @@ class MainWindow(Gtk.ApplicationWindow):
             else:
                 self.show_toast(tr("Библиотека доступна для видео с готовым кэшем"))
             return
-        path, meta = loaded
+        _path, meta = loaded
         default = Path(self.settings.source).stem if self.settings.source else "ASCII"
         self._prompt(tr("Название обоев"), default,
-                     lambda name: self._add_to_library_named(name, meta))
+                     lambda name: self._add_to_library_named(name, meta, done),
+                     parent=parent)
 
-    def _add_to_library_named(self, name: str, meta: dict) -> None:
+    def _add_to_library_named(self, name: str, meta: dict, done=None) -> None:
         if not name.strip():
             return
         try:
@@ -415,9 +377,12 @@ class MainWindow(Gtk.ApplicationWindow):
         except Exception as exc:
             self.show_toast(tr("Не удалось сохранить: {exc}", exc=exc))
             return
-        self._fill_library()
-        self._library_popover.popdown()
         self.show_toast(tr("Обои «{name}» добавлены в библиотеку", name=name))
+        if done is not None:
+            try:
+                done()
+            except Exception:
+                pass
 
     def _load_library_entry(self, entry: dict) -> None:
         data = entry.get("library")
@@ -431,16 +396,7 @@ class MainWindow(Gtk.ApplicationWindow):
                 return
         fresh = Settings.from_dict(data)
         self._copy_into(fresh)
-        self._library_popover.popdown()
         self.show_toast(tr("Обои «{name}» загружены", name=entry.get("name", "ASCII")))
-
-    def _delete_library_entry(self, entry: dict) -> None:
-        entry_id = str(entry.get("id") or "")
-        if not entry_id or not cache.remove_from_library(entry_id):
-            self.show_toast(tr("Не удалось удалить запись"))
-            return
-        self._fill_library()
-        self.show_toast(tr("Запись удалена из библиотеки"))
 
     def _build_wallpaper_menu(self) -> Gtk.Popover:
         pop = Gtk.Popover()
@@ -825,6 +781,12 @@ class MainWindow(Gtk.ApplicationWindow):
         self.fps_label.set_tooltip_text(tip or None)
 
         cstate = st.get("cache_state") or ""
+        if cstate == "building" and self._cache_seen_state != "building":
+            # Предупреждаем один раз на каждую сборку кэша: пока он
+            # готовится, видео играет вживую, и это может быть тяжелее.
+            self.show_toast(tr("Пожалуйста, подождите: создаётся кэш видео…"),
+                            5000)
+        self._cache_seen_state = cstate
         if cstate == "building":
             pct = int(st.get("cache_percent") or 0)
             self.cache_label.set_text(tr("Кэш {p}%", p=pct))
@@ -989,8 +951,8 @@ class MainWindow(Gtk.ApplicationWindow):
     # ------------------------------------------------------------------
     # диалоги
     # ------------------------------------------------------------------
-    def _prompt(self, title: str, initial: str, on_ok) -> None:
-        win = Gtk.Window(title=title, transient_for=self, modal=True)
+    def _prompt(self, title: str, initial: str, on_ok, parent=None) -> None:
+        win = Gtk.Window(title=title, transient_for=parent or self, modal=True)
         win.set_default_size(380, -1)
         win.add_css_class("dialog")
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)

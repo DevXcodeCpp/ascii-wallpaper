@@ -33,6 +33,7 @@ from pathlib import Path
 from typing import Callable, Iterable
 
 import numpy as np
+from PIL import Image, ImageOps
 
 from .settings import CACHE_DIR, Settings
 from .sources import FrameSource, ffprobe_duration
@@ -41,6 +42,10 @@ META_VERSION = 1
 META_NAME = "meta.json"
 FRAMES_NAME = "frames.bin"
 LIBRARY_NAME = "library.json"
+PREVIEW_NAME = "preview.jpg"
+PREVIEW_GIF = "preview.gif"
+PREVIEW_W = 320
+PREVIEW_H = 180
 
 #: FPS и скорость уже учтены в количестве кадров, поэтому входят в ключ.
 #: Цвета/эффекты/подпись меняют пиксели — тоже входят.
@@ -223,6 +228,103 @@ def cache_stats(base: Path | None = None) -> tuple[int, int]:
 
 
 # ---------------------------------------------------------------------------
+# миниатюры для библиотеки
+# ---------------------------------------------------------------------------
+def _save_image_atomic(img: Image.Image, path: Path, **kwargs) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", suffix=path.suffix,
+                               dir=str(path.parent))
+    os.close(fd)
+    try:
+        img.save(tmp, **kwargs)
+        os.replace(tmp, path)
+    except Exception:
+        try:
+            Path(tmp).unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
+def ensure_preview(key: str, meta: dict | None,
+                   base: Path | None = None) -> dict[str, str]:
+    """Сделать статичную и анимированную миниатюру из кадров кэша.
+
+    Возвращает имена файлов внутри каталога кэша. Ошибки не должны ломать
+    библиотеку: при любой проблеме просто не будет предпросмотра.
+    """
+    path = frames_root(base) / key
+    jpg = path / PREVIEW_NAME
+    gif = path / PREVIEW_GIF
+    if jpg.is_file() and gif.is_file():
+        return {"preview": PREVIEW_NAME, "animated": PREVIEW_GIF}
+    if not meta:
+        meta = read_meta(path)
+    if not meta:
+        return {}
+    try:
+        count = int(meta["frame_count"])
+        width = int(meta["width"])
+        height = int(meta["height"])
+        frame_bytes = int(meta["frame_bytes"])
+        if count <= 0 or width <= 0 or height <= 0:
+            return {}
+        # Для плитки достаточно нескольких кадров; полное видео в GIF не
+        # тянем, иначе библиотека быстро разрастётся.
+        sample_n = max(1, min(12, count))
+        if sample_n == 1:
+            indexes = [0]
+        else:
+            indexes = sorted({round(i * (count - 1) / (sample_n - 1))
+                              for i in range(sample_n)})
+        middle = indexes[len(indexes) // 2]
+        frames: dict[int, Image.Image] = {}
+        with open(path / FRAMES_NAME, "rb") as fh:
+            for index in indexes:
+                fh.seek(index * frame_bytes)
+                data = fh.read(frame_bytes)
+                if len(data) < frame_bytes:
+                    continue
+                rgb = np.frombuffer(data, np.uint8).reshape(height, width, 3)
+                img = ImageOps.fit(Image.fromarray(rgb), (PREVIEW_W, PREVIEW_H),
+                                   Image.LANCZOS)
+                frames[index] = img
+        if middle not in frames:
+            return {}
+        _save_image_atomic(frames[middle], jpg, format="JPEG", quality=85,
+                           optimize=True)
+        animated = [frames[i] for i in indexes if i in frames]
+        if animated:
+            first = animated[0]
+            rest = animated[1:]
+            _save_image_atomic(first, gif, format="GIF", save_all=True,
+                               append_images=rest, duration=120, loop=0,
+                               optimize=True)
+        result = {}
+        if jpg.is_file():
+            result["preview"] = PREVIEW_NAME
+        if gif.is_file():
+            result["animated"] = PREVIEW_GIF
+        return result
+    except Exception:
+        return {}
+
+
+def entry_preview(entry: dict, base: Path | None = None) -> tuple[Path | None,
+                                                                  Path | None]:
+    """Пути к статичной и анимированной миниатюрам записи библиотеки."""
+    key = str(entry.get("key") or "")
+    if not key:
+        return None, None
+    files = ensure_preview(key, None, base)
+    path = frames_root(base) / key
+    jpg = path / files.get("preview", PREVIEW_NAME)
+    gif = path / files.get("animated", PREVIEW_GIF)
+    return (jpg if jpg.is_file() else None,
+            gif if gif.is_file() else None)
+
+
+# ---------------------------------------------------------------------------
 # библиотека сохранённых обоев
 # ---------------------------------------------------------------------------
 def load_library(base: Path | None = None) -> dict[str, dict]:
@@ -246,6 +348,7 @@ def add_to_library(name: str, settings: Settings, meta: dict,
     if not key:
         raise ValueError("Нет готового кэша для этой записи")
     entry_id = hashlib.sha1(name.strip().encode("utf-8")).hexdigest()[:16]
+    previews = ensure_preview(key, meta, base)
     entry = {
         "id": entry_id,
         "name": name.strip() or "ASCII",
@@ -257,10 +360,23 @@ def add_to_library(name: str, settings: Settings, meta: dict,
         "width": int(meta.get("width") or 0),
         "height": int(meta.get("height") or 0),
         "fps": int(meta.get("fps") or 0),
+        "preview": previews.get("preview", ""),
+        "animated": previews.get("animated", ""),
         "library": meta.get("settings") or settings.to_dict(),
     }
     entries = load_library(base)
     entries[entry_id] = entry
+    save_library(entries, base)
+    return entry
+
+
+def rename_library_entry(entry_id: str, name: str,
+                         base: Path | None = None) -> dict | None:
+    entries = load_library(base)
+    entry = entries.get(entry_id)
+    if entry is None:
+        return None
+    entry["name"] = name.strip() or entry.get("name", "ASCII")
     save_library(entries, base)
     return entry
 

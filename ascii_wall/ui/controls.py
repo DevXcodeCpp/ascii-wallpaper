@@ -40,8 +40,6 @@ SLIDER_LABELS = {
     "vignette": "Виньетка",
     "scanlines": "Скан-линии",
     "grain": "Зерно",
-    "cache_scale": "Качество кэша",
-    "cache_limit_mb": "Лимит кэша, МБ",
 }
 
 
@@ -86,7 +84,6 @@ class SettingsPanel(Gtk.ScrolledWindow):
         self._canvas_hint = None
 
         self._build_source(outer, canvases)
-        self._build_cache(outer)
         self._build_grid(outer, canvases)
         self._build_tone(outer)
         self._build_output(outer)
@@ -298,18 +295,6 @@ class SettingsPanel(Gtk.ScrolledWindow):
         self._scale(body, "fps", 5, 60, 1, "{:.0f}", digits=0,
                     hint=tr("Частота кадров рендера. 24 — безопасный выбор для 1080p."),
                     is_int=True)
-
-    def _build_cache(self, parent):
-        body = self._section(parent, tr("Кэш видео"))
-        self._switch(body, "use_cache", tr("Играть готовые кадры"),
-                     hint=tr("Один раз рендерит видео в ASCII и затем читает "
-                             "кадры с диска без ffmpeg и движка."))
-        self._scale(body, "cache_scale", 0.25, 1.0, 0.05, "{:.0%}", digits=0,
-                    hint=tr("Разрешение готовых кадров. Меньше — легче CPU и "
-                            "меньше места, но картинка мягче."))
-        self._scale(body, "cache_limit_mb", 256, 16384, 256, "{:.0f}", digits=0,
-                    hint=tr("Старые кэши удаляются после превышения лимита. "
-                            "Обои из библиотеки не удаляются."), is_int=True)
 
     def _build_grid(self, parent, canvases):
         body = self._section(parent, tr("Сетка и символы"))

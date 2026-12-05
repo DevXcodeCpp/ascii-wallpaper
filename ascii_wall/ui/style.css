@@ -125,3 +125,30 @@ scale trough {
 .dialog {
   background: #10141a;
 }
+
+.library-card {
+  background: #151b23;
+  border: 1px solid #232c38;
+  border-radius: 10px;
+  padding: 8px;
+}
+
+.library-card:hover {
+  border-color: #33414f;
+}
+
+.library-thumb {
+  border-radius: 6px;
+  background: #000;
+}
+
+.library-title {
+  font-weight: 700;
+  color: #dfe7f0;
+  font-size: 13px;
+}
+
+.library-meta {
+  color: #6f7a88;
+  font-size: 11px;
+}

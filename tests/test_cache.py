@@ -209,6 +209,27 @@ class LibraryAndLimitTests(unittest.TestCase):
             self.assertTrue(cache.remove_from_library(entry["id"], base=base))
             self.assertEqual(cache.load_library(base), {})
 
+    def test_preview_and_rename_entry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp) / "cache"
+            video = Path(tmp) / "clip.mp4"
+            video.write_bytes(b"fake video")
+            s = make_settings(video)
+            with mock.patch.object(cache, "ffprobe_duration", return_value=1.0), \
+                    mock.patch.object(cache, "_iter_video_frames", fake_frames()):
+                _path, meta = cache.build_cache(s, base=base)
+            entry = cache.add_to_library("Старое имя", s, meta, base=base)
+            self.assertTrue(entry["preview"])
+            self.assertTrue(entry["animated"])
+            jpg, gif = cache.entry_preview(entry, base=base)
+            self.assertIsNotNone(jpg)
+            self.assertIsNotNone(gif)
+            self.assertGreater(jpg.stat().st_size, 0)
+
+            renamed = cache.rename_library_entry(entry["id"], "Новое имя",
+                                                 base=base)
+            self.assertEqual(renamed["name"], "Новое имя")
+
 
 if __name__ == "__main__":
     unittest.main()

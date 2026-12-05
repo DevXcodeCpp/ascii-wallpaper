@@ -336,6 +336,24 @@ _EN: dict[str, str] = {
     "Готовые кадры с диска": "Cached frames from disk",
     "Кэш: ошибка": "Cache: error",
     "Кэш: {err}": "Cache: {err}",
+    "Пожалуйста, подождите: создаётся кэш видео…":
+        "Please wait: the video cache is being built…",
+    "Пожалуйста, подождите: готовится кэш видео…":
+        "Please wait: preparing the video cache…",
+    "Здесь хранятся версии обоев, которые вы сохранили. Каждую можно загрузить, переименовать или удалить.":
+        "Your saved wallpaper versions are stored here. Each one can be "
+        "loaded, renamed or removed.",
+    "Пока пусто: нажмите «Добавить текущие обои…»":
+        "Empty for now: press “Add current wallpaper…”",
+    "Нет предпросмотра": "No preview",
+    "Загрузить": "Load",
+    "Переименовать": "Rename",
+    "Не удалось переименовать запись": "Could not rename the entry",
+    "Запись переименована": "Entry renamed",
+    "Подготовка обоев для библиотеки…":
+        "Preparing the wallpaper for the library…",
+    "{name} • {duration} • {w}×{h} • {fps} fps":
+        "{name} • {duration} • {w}×{h} • {fps} fps",
 }
 
 
